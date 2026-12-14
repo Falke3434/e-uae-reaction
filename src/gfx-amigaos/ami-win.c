@@ -1496,6 +1496,7 @@ static ULONG find_rtg_mode (ULONG *width, ULONG *height, ULONG depth)
 
 	while ((ID = NextDisplayInfo (ID)) != (ULONG)INVALID_ID)
 	{
+		dispi.PixelFormat = PIXF_NONE;
 		if (
 			(GetDisplayInfoData( NULL, &di, sizeof(di) , DTAG_DIMS, ID)) &&
 			(GetDisplayInfoData( NULL, &dispi, sizeof(dispi) ,  DTAG_DISP, ID))
@@ -1505,7 +1506,7 @@ static ULONG find_rtg_mode (ULONG *width, ULONG *height, ULONG depth)
 			ULONG cheight = di.Nominal.MaxY -di.Nominal.MinY +1;;
 			ULONG cdepth  = (di.MaxDepth == 24 ?  32 : di.MaxDepth);
 
-			if (cdepth == depth)
+			if (cdepth == depth && (depth != 32 || dispi.PixelFormat == PIXF_A8R8G8B8))
 			{
 				if (cheight >= largest_height && cwidth >= largest_width)
 				{
