@@ -102,11 +102,28 @@ int get_fs_usage (const char *path, const char *disk, struct fs_usage *fsp)
 	BPTR lock = Lock (path, SHARED_LOCK);
 	if (lock) {
 	    if (Info (lock, info)) {
-		fsp->fsu_blocks = adjust_blocks (info->id_NumBlocks,
+		unsigned long total_blocks = info->id_NumBlocks;
+		unsigned long available_blocks =
+		    info->id_NumBlocks > info->id_NumBlocksUsed
+		    ? info->id_NumBlocks - info->id_NumBlocksUsed : 0;
+
+		/* Keep ACTION_INFO values within the 2GB limit of old AmigaDOS. */
+		if (info->id_BytesPerBlock > 0) {
+		    unsigned long max_blocks =
+			0x7fffffffUL / info->id_BytesPerBlock;
+		    if (total_blocks > max_blocks) {
+			available_blocks =
+			    (unsigned long long)available_blocks * max_blocks
+			    / total_blocks;
+			total_blocks = max_blocks;
+		    }
+		}
+
+		fsp->fsu_blocks = adjust_blocks (total_blocks,
 						 info->id_BytesPerBlock,
 						 512);
 		fsp->fsu_bfree = fsp->fsu_bavail =
-				  adjust_blocks (info->id_NumBlocks - info->id_NumBlocksUsed,
+				  adjust_blocks (available_blocks,
 						 info->id_BytesPerBlock,
 						 512);
 		fsp->fsu_files = fsp->fsu_ffree = -1;

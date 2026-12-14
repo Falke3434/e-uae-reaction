@@ -1499,6 +1499,7 @@ static void
 do_info (Unit *unit, dpacket packet, uaecptr info)
 {
     struct fs_usage fsu;
+    const long max_info_blocks = 0x7fffffffL / 1024;
 
     if (get_fs_usage (unit->ui.rootdir, 0, &fsu) != 0) {
 	PUT_PCK_RES1 (packet, DOS_FALSE);
@@ -1508,6 +1509,16 @@ do_info (Unit *unit, dpacket packet, uaecptr info)
 
     fsu.fsu_blocks >>= 1;
     fsu.fsu_bavail >>= 1;
+    if (fsu.fsu_bavail < 0)
+	fsu.fsu_bavail = 0;
+    if (fsu.fsu_blocks > max_info_blocks) {
+	fsu.fsu_bavail =
+	    (long)((unsigned long long)fsu.fsu_bavail * max_info_blocks
+		   / fsu.fsu_blocks);
+	fsu.fsu_blocks = max_info_blocks;
+    }
+    if (fsu.fsu_bavail > fsu.fsu_blocks)
+	fsu.fsu_bavail = fsu.fsu_blocks;
     put_long (info, 0); /* errors */
     put_long (info + 4, unit->unit); /* unit number */
     put_long (info + 8, unit->ui.readonly ? 80 : 82); /* state  */
