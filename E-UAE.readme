@@ -16,7 +16,7 @@ just-in-time compiler for 68020+ code (PowerPC JIT by Almos Rajnai). This
 release adds a native ReAction configuration GUI and many fixes and new
 features to the AmigaOS 4 version of E-UAE.
 
-E-UAE 2.0.0 with ReAction GUI 1.0 (internal build v19).
+E-UAE 2.0.0 with ReAction GUI 1.0 (internal build v21).
 
 It runs on all AmigaOS 4.1 PPC systems (AmigaOne X5000/X1000/A1222,
 Sam440/460, Pegasos II, Classic PPC) and under QEMU.
@@ -26,8 +26,8 @@ Highlights
 ----------
 
  * ReAction GUI with pages for media, hardware, display, sound, hard
-   disks, input, shortcuts and configuration; tooltips; English and German
-   (locale catalog)
+   disks, input, shortcuts and configuration; tooltips; English, German
+   and Italian (locale catalog)
  * PowerPC JIT compiler for 68020 - 68060 code with block chaining and
    FPU translation, 68000 - 68060, FPU (68881/68882 with exceptions),
    AGA, Zorro II/III memory
@@ -41,6 +41,9 @@ Highlights
  * Amiga CD32: Akiko chip from WinUAE (CD-ROM controller with CD audio,
    chunky-to-planar converter, NVRAM for game saves), CD32 pad, CD32
    model preset
+ * UAESND sound card (from WinUAE) with an AHI driver for the emulated
+   Amiga; Paula output filter (A500 / A1200, LED filter)
+ * Clipboard sharing with AmigaOS 4 (text and pictures)
  * Disk images also inside ZIP, GZ, LHA and LZX archives
  * Create blank floppy disks and hardfiles from the GUI
  * Configurable hotkeys, savestates, screenshots (PNG),
@@ -59,6 +62,11 @@ Kickstart and extended ROM (two 512 KB files, or one 1 MB CD32 ROM).
 
 For the graphics card the emulated Amiga needs Picasso96 (rtg.library) and
 the monitor file DEVS:Monitors/UAEGFX; the uaegfx.card itself is built in.
+
+For the UAESND sound card (Sound page) copy Amiga/AHI/Devs/AHI/uaesnd.audio
+to DEVS:AHI/ and Amiga/AHI/Devs/AudioModes/UAESND to DEVS:AudioModes/ of
+the emulated Amiga (AHI 4 or newer, 68020 or better) and choose a
+"uaesnd" mode in the AHI prefs.
 
 
 Usage notes
@@ -107,6 +115,24 @@ Usage notes
 
 History
 -------
+
+v21 (E-UAE 2.0.0, ReAction GUI 1.0)
+ Audio:
+  - UAESND sound card (from WinUAE) for AHI, with the AHI driver
+    uaesnd.audio for the emulated Amiga (up to 8 streams, 8 to 32 bit)
+  - Paula output filter for all interpolations: A500 or A1200 model,
+    LED filter following the power LED or always on (Sound page)
+ Clipboard:
+  - Clipboard shared with AmigaOS 4: text and pictures copied on one
+    side can be pasted on the other (Configuration page; Kickstart 2.04
+    or newer)
+
+v20 (E-UAE 2.0.0, ReAction GUI 1.0)
+ Fixes:
+  - AmigaGFX: correct RTG output on 15-bit host screens and 16-bit swap table
+  - Extend filesystem packet support
+ GUI:
+  - italian.catalog
 
 v19 (E-UAE 2.0.0, ReAction GUI 1.0)
  Core:
@@ -255,11 +281,13 @@ Credits
 -------
 
  E-UAE                 Richard Drummond, based on UAE by Bernd Schmidt
- WinUAE (parts, CD32)  Toni Wilen
+ WinUAE (parts, CD32,  Toni Wilen
+   UAESND, clipboard)
+ uaesnd.audio (AHI)    Toni Wilen, Dimitris Panokostas (Amiberry host-tools)
  PowerPC JIT           Almos Rajnai
  AmigaOS 4 updates     Kjetil Hvalstrand (LiveForIt), Fredrik Wikstrom
                        (salass00), Josef Wegner
- ReAction GUI, v1-v19  Falke_34
+ ReAction GUI, v1-v21  Falke_34
 
 E-UAE is free software under the GNU General Public License, see COPYING.
 More details: README (E-UAE PPC JIT), README_original (E-UAE 0.8.29).

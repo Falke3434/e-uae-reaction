@@ -527,8 +527,19 @@
 #define MSG_SET_523                523
 #define MSG_SET_524                524
 #define MSG_SET_525                525
+#define MSG_SET_526                526
+#define MSG_SET_527                527
+#define MSG_SET_528                528
+#define MSG_SET_529                529
+#define MSG_SET_530                530
+#define MSG_SET_531                531
+#define MSG_SET_532                532
+#define MSG_SET_533                533
+#define MSG_SET_534                534
+#define MSG_SET_535                535
+#define MSG_SET_536                536
 
-#define MSG_MAX_ID                 525
+#define MSG_MAX_ID                 536
 
 /* built-in English texts, indexed by message ID (see locale_support.c) */
 extern const char * const g_MsgDefault[MSG_MAX_ID + 1];

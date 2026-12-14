@@ -60,6 +60,8 @@
 #ifdef SCSIEMU
 #include "cdimage.h"
 #endif
+#include "clipboard.h"
+#include "sndboard.h"
 
 static void uae_abort (const char *format,...)
 {
@@ -4338,6 +4340,9 @@ static void vsync_handler (void)
 #ifdef SCSIEMU
     cdimage_vsync ();           /* v16: CD-ROM image change, CD-DA timing */
 #endif
+#ifdef AUTOCONFIG
+    clipboard_vsync ();         /* v21: clipboard sharing */
+#endif
 
     {
 	static int cnt = 0;
@@ -4447,6 +4452,9 @@ void hsync_handler (void)
     eventtab[ev_hsync].oldcycles = get_cycles ();
     CIA_hsync_handler ();
     gayle_hsync_handler ();
+#ifdef AUTOCONFIG
+    uaesnd_hsync ();            /* v21: UAESND timers and interrupt */
+#endif
 #ifdef CD32
     AKIKO_hsync_handler ();
 #endif
@@ -4623,6 +4631,8 @@ void customreset (void)
 
 #ifdef AUTOCONFIG
     expamem_reset ();
+    clipboard_reset ();         /* v21: the Amiga side starts again at boot */
+    uaesnd_reset ();            /* v21: streams off, board configured again */
 #endif
     a1000_reset ();
     DISK_reset ();

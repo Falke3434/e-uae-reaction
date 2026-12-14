@@ -43,6 +43,7 @@
 #include "hrtimer.h"
 #include "sleep.h"
 #include "version.h"
+#include "clipboard.h"
 
 #ifdef USE_SDL
 #include "SDL.h"
@@ -760,6 +761,7 @@ static int do_init_machine (void)
 	uaeexe_install ();
 	native2amiga_install ();
 	accelerator_install();
+	clipboard_install ();       /* v21: clipboard sharing (Amiga side code) */
 #endif
 
     if (custom_init ()) { /* Must come after memory_init */
@@ -900,6 +902,9 @@ static void do_exit_machine (void)
 #ifdef BSDSOCKET
     /* v17: end the bsdsocket proxies (Roadshow bases, sockets) at Stop */
     bsdlib_reset ();
+#endif
+#ifdef AUTOCONFIG
+    clipboard_free ();          /* v21: closes the host clipboard */
 #endif
     /* v17: the GUI window stays open after Stop (position, page and list
      * selection are kept); gui_exit() runs once at the end of real_main() */

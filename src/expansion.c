@@ -27,6 +27,7 @@
 #include "savestate.h"
 #include "zfile.h"
 #include "catweasel.h"
+#include "sndboard.h"
 
 #define MAX_EXPANSION_BOARDS	8
 
@@ -986,6 +987,33 @@ static void expamem_init_filesys (void)
 #endif
 
 /*
+ * v21: UAESND sound board (sndboard.c), Zorro II, 64 KB
+ * (manufacturer 6502, product 2, as WinUAE)
+ */
+
+static void expamem_map_uaesnd (void)
+{
+    uaesnd_map ((expamem_hi | (expamem_lo >> 4)) << 16);
+}
+
+static void expamem_init_uaesnd (void)
+{
+    expamem_init_clear ();
+    expamem_write (0x00, Z2_MEM_64KB | zorroII);
+    expamem_write (0x04, 2);            /* product */
+    expamem_write (0x08, 0x00);         /* flags */
+    expamem_write (0x10, 6502 >> 8);    /* manufacturer */
+    expamem_write (0x14, 6502 & 0xff);
+    expamem_write (0x18, 0x00);         /* serial number */
+    expamem_write (0x1c, 0x00);
+    expamem_write (0x20, 0x00);
+    expamem_write (0x24, 0x00);
+    expamem_write (0x28, 0x00);         /* no ROM */
+    expamem_write (0x2c, 0x00);
+    expamem_write (0x40, 0x00);
+}
+
+/*
  * Zorro III expansion memory
  */
 
@@ -1243,6 +1271,9 @@ void expamem_reset (void)
 	 * EXTER interrupt of the filesys board (uae_Signal) */
 	&& !currprefs.socket_emu
 #endif
+	/* v21: the clipboard sharing process is started by the DiagEntry
+	 * and woken through the EXTER interrupt (uae_Signal) */
+	&& !currprefs.clipboard_sharing
 	)
 	do_mount = 0;
 #endif
@@ -1267,6 +1298,10 @@ void expamem_reset (void)
 	card_map[cardno++] = expamem_map_filesys;
     }
 #endif
+    if (uaesnd_enabled ()) {
+	card_init[cardno] = expamem_init_uaesnd;
+	card_map[cardno++] = expamem_map_uaesnd;
+    }
 #ifdef CATWEASEL
     if (catweasel_init ()) {
 	card_init[cardno] = expamem_init_catweasel;

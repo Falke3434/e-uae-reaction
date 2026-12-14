@@ -39,4 +39,11 @@ extern void audio_volume (int);
 
 void switch_audio_interpol (void);
 
+/* v21: extra sound streams (UAESND board, sndboard.c). The callback is
+ * called when the stream's next frame is due; it passes the frame with
+ * audio_stream_state() and returns 0 to let the stream idle. */
+typedef int (*audio_stream_callback) (int id);
+extern int  audio_stream_enable (int enable, int id, audio_stream_callback cb);
+extern void audio_stream_state (int id, const int *samples, int nch, unsigned long evtime);
+
 extern int sound_available;

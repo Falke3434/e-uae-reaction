@@ -1,0 +1,16 @@
+UAESND test (v21)
+=================
+
+Runs the AHI driver amiga/ahi/Devs/AHI/uaesnd.audio (68k code) in a 68020
+emulator against the real src/sndboard.c and the stream code of
+src/audio.c, on Linux:
+
+    pip install unicorn
+    python3 tools/uaesndtest/test_uaesnd.py <E-UAE tree configured for Linux>/src
+
+The configured tree (a copy of this source tree, configured with
+"sh configure.autoconf-2.71 --with-sdl --with-sdl-gfx --with-sdl-sound
+--disable-ui --disable-jit") only provides sysconfig.h and the machdep/osdep
+links; the sources come from this tree. exec.library, utility.library and
+expansion.library are small Python stand-ins (test_uaesnd.py), the memory
+banks, the cycle counter and INTREQ are in harness.c.

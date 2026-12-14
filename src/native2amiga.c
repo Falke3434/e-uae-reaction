@@ -99,6 +99,33 @@ void uae_Signal (uaecptr task, uae_u32 mask)
     uae_sem_post (&n2asem);
 }
 
+/*
+ * v21: uae_Signal() for callers in the emulation thread (clipboard sharing,
+ * once per frame): never waits. Returns 0 and sends nothing when another
+ * thread holds the pipe or it has no room for the three entries - a full
+ * pipe is emptied by the EXTER interrupt of this very thread, waiting for
+ * it here would hang the emulation.
+ */
+int uae_Signal_ifroom (uaecptr task, uae_u32 mask)
+{
+    int used;
+
+    if (uae_sem_trywait (&n2asem) != 0)
+	return 0;
+    used = (native2amiga_pending.wrp - native2amiga_pending.rdp + native2amiga_pending.size)
+	   % native2amiga_pending.size;
+    if (native2amiga_pending.size - 1 - used < 3) {
+	uae_sem_post (&n2asem);
+	return 0;
+    }
+    write_comm_pipe_int (&native2amiga_pending, 0, 0);
+    write_comm_pipe_u32 (&native2amiga_pending, task, 0);
+    write_comm_pipe_int (&native2amiga_pending, mask, 1);
+    do_uae_int_requested ();
+    uae_sem_post (&n2asem);
+    return 1;
+}
+
 void uae_NotificationHack (uaecptr port, uaecptr nr)
 {
     uae_sem_wait (&n2asem);
@@ -112,6 +139,10 @@ void uae_NotificationHack (uaecptr port, uaecptr nr)
 #else
 void native2amiga_reset (void)
 {
+}
+int uae_Signal_ifroom (uaecptr task, uae_u32 mask)
+{
+    return 0;
 }
 #endif
 

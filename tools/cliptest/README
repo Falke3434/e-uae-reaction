@@ -1,0 +1,14 @@
+Clipboard sharing test (v21)
+============================
+
+Runs the 68k side of the clipboard sharing (amiga/source/clipboard68k.S,
+as src/clipboard_68k.h) and src/clipboard.c (AmigaOS 4 path) on Linux:
+
+    pip install unicorn
+    python3 tools/cliptest/test_clipboard.py <E-UAE tree configured for Linux>/src
+
+The task and the process of the Amiga side run as cooperative contexts in a
+68020 emulator (unicorn); exec, dos and the Amiga clipboard.device are
+Python stand-ins (test_clipboard.py). The clipboard.device of AmigaOS 4 is
+an in-memory stand-in in harness.c, the needed AmigaOS 4 headers are in
+mock/. See tools/uaesndtest/README for the configured tree.

@@ -1,5 +1,5 @@
 ReAction-GUI fuer E-UAE (AmigaOS 4.1)
-E-UAE 2.0.0 mit ReAction-GUI 1.0 (interner Stand v19)
+E-UAE 2.0.0 mit ReAction-GUI 1.0 (interner Stand v21)
 
 Den Inhalt dieses Ordners ueber den E-UAE-Quellbaum kopieren (Dateien ersetzen):
   configure, configure.in, src/Makefile.in, src/Makefile.am  (angepasst)
@@ -43,6 +43,31 @@ Von v17 auf v18 "make clean": JIT-Header und struct regstruct haben sich
 geaendert, gencpu/gencomp muessen neu laufen (cpuemu_*.c, compstbl.c).
 Von v18 auf v19 "make clean": options.h (struct uae_prefs) und newcpu.h
 haben sich geaendert.
+Von v20 auf v21 "sh configure ..." neu aufrufen und "make clean":
+sndboard.c und clipboard.c kommen erst damit in die Makefiles, options.h,
+audio.h und native2amiga.h haben sich geaendert.
+
+Soundkarte UAESND ab v21 (Seite "Sound", Gruppe "Soundkarte"):
+  - Die Soundkarte UAESND aus WinUAE fuer AHI. Im emulierten Amiga
+    Amiga/AHI/Devs/AHI/uaesnd.audio nach DEVS:AHI/ und
+    Amiga/AHI/Devs/AudioModes/UAESND nach DEVS:AudioModes/ kopieren und in
+    den AHI-Einstellungen einen "uaesnd"-Modus waehlen (AHI 4, ab 68020).
+  - Nur mit Sound-Emulation (Modus nicht "Aus"); keine Aufnahme.
+  - Treiber neu bauen (Linux, gcc-m68k-linux-gnu): python3 tools/mkahi.py
+
+Audiofilter ab v21 (Seite "Sound", "Filter:"):
+  - A500 (fester Filter + LED-Filter) oder A1200 (nur LED-Filter), der
+    LED-Filter folgt der Power-LED oder ist immer an. Gilt fuer alle
+    Interpolationen; vorher hatte nur "Sinc" einen Filter.
+
+Zwischenablage ab v21 (Seite "Configuration", "Zwischenablage mit
+AmigaOS 4 teilen"):
+  - Texte und Bilder (IFF FTXT, ILBM, ...) aus AmigaOS 4 lassen sich im
+    emulierten Amiga einfuegen und umgekehrt (Unit 0).
+  - Braucht Kickstart 2.04 oder neuer und DEVS:clipboard.device im
+    emulierten System. Der Amiga-Teil (68k) liegt als Quelle in
+    amiga/source/clipboard68k.S; src/clipboard_68k.h neu erzeugen:
+    python3 tools/mk68kblob.py amiga/source/clipboard68k.S src/clipboard_68k.h clip68k
 
 Grafikkarte (Picasso96 / RTG) ab v16:
   - Die Karte uaegfx.card ist in E-UAE eingebaut. Auf der Amiga-Seite

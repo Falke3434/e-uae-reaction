@@ -441,6 +441,9 @@ static void apply_model (int idx)
     changed_prefs.cpu_level        = m->cpu >> 1;
     changed_prefs.address_space_24 = (m->cpu < 8 && !(m->cpu & 1)) ? 1 : 0;
     changed_prefs.chipset_mask     = m->chipset;
+    /* v21: audio filter of the model (as WinUAE): AGA machines have the
+     * A1200 output stage without the fixed A500 low-pass */
+    changed_prefs.sound_filter_type = (m->chipset & CSMASK_AGA) ? FILTER_SOUND_TYPE_A1200 : FILTER_SOUND_TYPE_A500;
     changed_prefs.chipmem_size     = m->chip;
     changed_prefs.bogomem_size     = m->slow;
     changed_prefs.fastmem_size     = m->fast;
@@ -463,6 +466,7 @@ static int handle (ULONG gid, ULONG code)
 	write_prefs ();                 /* Gadgets aus den neuen Prefs setzen */
 	ra_write_page (PAGE_ID_HARDDISK);
 	ra_write_page (PAGE_ID_MEDIA);
+	ra_write_page (PAGE_ID_SOUND);   /* v21: filter type of the model */
 #ifdef JIT
     } else if (gid == GID_JITTRUST) {
 	LONG t = ra_choice_value (g_jittrust, &c_jittrust);

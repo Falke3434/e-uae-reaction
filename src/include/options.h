@@ -47,6 +47,13 @@ struct uae_input_device {
 #define CONFIG_TYPE_HARDWARE 1
 #define CONFIG_TYPE_HOST 2
 
+/* v21: Paula output filter (sound_filter=, sound_filter_type=, as WinUAE) */
+#define FILTER_SOUND_OFF 0
+#define FILTER_SOUND_EMUL 1
+#define FILTER_SOUND_ON 2
+#define FILTER_SOUND_TYPE_A500 0
+#define FILTER_SOUND_TYPE_A1200 1
+
 struct uae_prefs {
 
     struct strlist *all_lines;
@@ -62,6 +69,7 @@ struct uae_prefs {
     int serial_direct;
     int parallel_demand;
     int socket_emu;
+    int clipboard_sharing;   /* v21: clipboard shared with AmigaOS 4 */
 
     int start_gui;
 
@@ -77,6 +85,9 @@ struct uae_prefs {
     int sound_interpol;
     int sound_adjust;
     int sound_volume;
+    int sound_filter;        /* v21: FILTER_SOUND_OFF / _EMUL / _ON */
+    int sound_filter_type;   /* v21: FILTER_SOUND_TYPE_A500 / _A1200 */
+    int uaesnd;              /* v21: UAESND sound board (AHI: uaesnd.audio) */
 
     int gfx_framerate;
     int gfx_width_win, gfx_height_win;

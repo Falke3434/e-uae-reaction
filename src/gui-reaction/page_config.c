@@ -5,7 +5,8 @@
  *   - Beschreibung der Konfiguration
  *   - Savestates laden / speichern (speichern waehrend die Emulation laeuft;
  *     v18: laden auch im gestoppten Zustand - startet mit dem Savestate)
- *   - Allgemeine Optionen (GUI beim Start, bsdsocket.library, Uhr synchronisieren)
+ *   - Allgemeine Optionen (GUI beim Start, bsdsocket.library, Uhr synchronisieren,
+ *     v21: Zwischenablage teilen)
  */
 
 #include "reaction_gui.h"
@@ -16,12 +17,12 @@ enum {
     GID_DESC = BASE + 1,
     GID_LOAD, GID_SAVE, GID_SAVEAS,
     GID_STATE_LOAD, GID_STATE_SAVE,
-    GID_STARTGUI, GID_BSDSOCKET, GID_TODHACK
+    GID_STARTGUI, GID_BSDSOCKET, GID_TODHACK, GID_CLIPBOARD
 };
 
 static Object *g_desc, *g_load, *g_save, *g_saveas;
 static Object *g_sload, *g_ssave;
-static Object *g_startgui, *g_bsd, *g_tod;
+static Object *g_startgui, *g_bsd, *g_tod, *g_clip;
 
 static char last_config[256];
 
@@ -57,6 +58,7 @@ static Object *create (void)
 	    LAYOUT_AddChild, g_startgui = ra_checkbox (GID_STARTGUI,   "Open GUI at program start"),
 	    LAYOUT_AddChild, g_bsd      = ra_checkbox (GID_BSDSOCKET,  "Emulate bsdsocket.library (network)"),
 	    LAYOUT_AddChild, g_tod      = ra_checkbox (GID_TODHACK,    "Synchronize Amiga clock with system time"),
+	    LAYOUT_AddChild, g_clip     = ra_checkbox (GID_CLIPBOARD,  "Share the clipboard with AmigaOS 4"),
 	LayoutEnd,
 	CHILD_WeightedHeight, 0,
 
@@ -75,6 +77,7 @@ static void read_prefs (void)
     changed_prefs.start_gui   = ra_get_num (g_startgui, GA_Selected) ? 1 : 0;
     changed_prefs.socket_emu  = ra_get_num (g_bsd, GA_Selected) ? 1 : 0;
     changed_prefs.tod_hack    = ra_get_num (g_tod, GA_Selected) ? 1 : 0;
+    changed_prefs.clipboard_sharing = ra_get_num (g_clip, GA_Selected) ? 1 : 0;
 }
 
 static void write_prefs (void)
@@ -83,6 +86,7 @@ static void write_prefs (void)
     RA_SET (g_startgui, GA_Selected, changed_prefs.start_gui ? TRUE : FALSE);
     RA_SET (g_bsd,      GA_Selected, changed_prefs.socket_emu ? TRUE : FALSE);
     RA_SET (g_tod,      GA_Selected, changed_prefs.tod_hack ? TRUE : FALSE);
+    RA_SET (g_clip,     GA_Selected, changed_prefs.clipboard_sharing ? TRUE : FALSE);
 }
 
 static void do_load (void)
@@ -165,6 +169,7 @@ static void state (int st)
     ra_set_disabled (g_ssave, TRUE);
 #endif
     ra_set_disabled (g_bsd, st != UAE_STATE_STOPPED);
+    ra_set_disabled (g_clip, st != UAE_STATE_STOPPED);   /* v21: set up at boot */
 }
 
 /* Tooltips (mouse-over help). English text = key in Catalogs/E-UAE.cd. */
@@ -178,6 +183,7 @@ static const struct ra_hint hints[] = {
     { GID_STARTGUI, 1, "Open this settings window every time E-UAE starts." },
     { GID_BSDSOCKET, 1, "Provide bsdsocket.library so emulated Amiga programs can use the host network." },
     { GID_TODHACK, 1, "Keep the Amiga clock in sync with the system time." },
+    { GID_CLIPBOARD, 1, "Text and pictures copied in AmigaOS 4 can be pasted in the emulated Amiga and the other way round (clipboard unit 0). Needs Kickstart 2.04 or newer and DEVS:clipboard.device in the emulated system." },
     { 0, 0, NULL }
 };
 

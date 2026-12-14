@@ -39,6 +39,7 @@ int cfgfile_use_gui_seen;	/* v18: "use_gui=" was read */
 /* v18: comp_flushmode= and the marker comp_flushmode_v18= of the loaded file,
  * see cfgfile_load_2() */
 static int cfg_flushmode_seen, cfg_flushmode_v18_seen;
+static int cfg_filtertype_seen;	/* v21: "sound_filter_type=" was read */
 static struct strlist *temp_lines;
 
 /* @@@ need to get rid of this... just cut part of the manual and print that
@@ -167,6 +168,9 @@ static const char *centermode1[] = { "none", "simple", "smart", 0 };
 static const char *centermode2[] = { "false", "true", "smart", 0 };
 static const char *stereomode[] = { "mono", "stereo", "4ch", "mixed", 0 };
 static const char *interpolmode[] = { "none", "rh", "crux", "sinc", 0 };
+/* v21: Paula output filter, same values as WinUAE */
+static const char *soundfiltermode1[] = { "off", "emulated", "on", 0 };
+static const char *soundfiltermode2[] = { "standard", "enhanced", 0 };
 static const char *collmode[] = { "none", "sprites", "playfields", "full", 0 };
 static const char *compmode[] = { "direct", "indirect", "indirectKS", "afterPic", 0 };
 static const char *flushmode[]   = { "soft", "hard", 0 };
@@ -452,6 +456,9 @@ void save_options (FILE *f, const struct uae_prefs *p, int type)
 
     cfgfile_write (f, "sound_frequency=%d\n", p->sound_freq);
     cfgfile_write (f, "sound_interpol=%s\n", interpolmode[p->sound_interpol]);
+    cfgfile_write (f, "sound_filter=%s\n", soundfiltermode1[p->sound_filter]);
+    cfgfile_write (f, "sound_filter_type=%s\n", soundfiltermode2[p->sound_filter_type]);
+    cfgfile_write (f, "uaesnd=%s\n", p->uaesnd ? "true" : "false");
     cfgfile_write (f, "sound_adjust=%d\n", p->sound_adjust);
     cfgfile_write (f, "sound_volume=%d\n", p->sound_volume);
     cfgfile_write (f, "sound_latency=%d\n", p->sound_latency);
@@ -496,6 +503,7 @@ void save_options (FILE *f, const struct uae_prefs *p, int type)
     }
 
     cfgfile_write (f, "bsdsocket_emu=%s\n", p->socket_emu ? "true" : "false");
+    cfgfile_write (f, "clipboard_sharing=%s\n", p->clipboard_sharing ? "true" : "false");
 
     cfgfile_write (f, "synchronize_clock=%s\n", p->tod_hack ? "yes" : "no");
     cfgfile_write (f, "maprom=0x%x\n", p->maprom);
@@ -953,17 +961,23 @@ static int cfgfile_parse_host (struct uae_prefs *p, char *option, char *value)
 	|| cfgfile_yesno (option, value, "hide_cursor", &p->hide_cursor)
 	|| cfgfile_yesno (option, value, "show_leds", &p->leds_on_screen)
 	|| cfgfile_yesno (option, value, "synchronize_clock", &p->tod_hack)
-	|| cfgfile_yesno (option, value, "bsdsocket_emu", &p->socket_emu))
+	|| cfgfile_yesno (option, value, "bsdsocket_emu", &p->socket_emu)
+	|| cfgfile_yesno (option, value, "clipboard_sharing", &p->clipboard_sharing)
+	|| cfgfile_yesno (option, value, "uaesnd", &p->uaesnd))
 	return 1;
 
     /* v18: main.c starts a configuration given on the command line without
      * GUI unless it says use_gui= itself */
     if (!strcmp (option, "use_gui"))
 	cfgfile_use_gui_seen = 1;
+    if (!strcmp (option, "sound_filter_type"))
+	cfg_filtertype_seen = 1;
 
     if (cfgfile_strval (option, value, "sound_output", &p->produce_sound, soundmode1, 1)
 	|| cfgfile_strval (option, value, "sound_output", &p->produce_sound, soundmode2, 0)
 	|| cfgfile_strval (option, value, "sound_interpol", &p->sound_interpol, interpolmode, 0)
+	|| cfgfile_strval (option, value, "sound_filter", &p->sound_filter, soundfiltermode1, 0)
+	|| cfgfile_strval (option, value, "sound_filter_type", &p->sound_filter_type, soundfiltermode2, 0)
 	|| cfgfile_strval (option, value, "use_gui", &p->start_gui, guimode1, 1)
 	|| cfgfile_strval (option, value, "use_gui", &p->start_gui, guimode2, 1)
 	|| cfgfile_strval (option, value, "use_gui", &p->start_gui, guimode3, 0)
@@ -1633,6 +1647,7 @@ static int cfgfile_load_2 (struct uae_prefs *p, const char *filename, int real, 
 	config_newfilesystem = 0;
 	reset_inputdevice_config (p);
 	cfg_flushmode_seen = cfg_flushmode_v18_seen = 0;
+	cfg_filtertype_seen = 0;
     }
 
     write_log ("Opening cfgfile '%s'...", filename);
@@ -1697,6 +1712,11 @@ static int cfgfile_load_2 (struct uae_prefs *p, const char *filename, int real, 
 	p->comp_hardflush = 0;
     }
 #endif
+
+    /* v21: a configuration from before the audio filter: the filter model
+     * of the machine (AGA = A1200 output stage, as the presets of WinUAE) */
+    if (!cfg_filtertype_seen)
+	p->sound_filter_type = (p->chipset_mask & CSMASK_AGA) ? FILTER_SOUND_TYPE_A1200 : FILTER_SOUND_TYPE_A500;
 
     for (i = 0; i < 4; i++)
 	subst (prefs_get_attr("floppy_path"), p->df[i], sizeof p->df[i]);
@@ -2464,6 +2484,10 @@ void default_prefs (struct uae_prefs *p, int type)
     p->sound_freq = DEFAULT_SOUND_FREQ;
     p->sound_latency = DEFAULT_SOUND_LATENCY;
     p->sound_interpol = 0;
+    p->sound_filter = FILTER_SOUND_EMUL;
+    p->sound_filter_type = FILTER_SOUND_TYPE_A500;
+    p->clipboard_sharing = 0;
+    p->uaesnd = 0;
 
 #ifdef JIT
     p->comptrustbyte = 1;

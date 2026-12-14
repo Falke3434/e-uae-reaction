@@ -32,6 +32,11 @@
 #include "sinctable.h"
 #include "gui.h" /* for gui_ledstate */
 
+#include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 #define MAX_EV ~0ul
 //#define DEBUG_AUDIO
 #define DEBUG_CHANNEL_MASK 15
@@ -201,6 +206,273 @@ static void sinc_prehandler (unsigned long best_evtime)
 }
 
 
+/*
+ * v21: Paula output filter (from WinUAE audio.cpp).
+ *
+ * Amiga has two separate filtering circuits per channel, a static RC filter
+ * on A500 and the LED filter. This code emulates both.
+ *
+ * The Amiga filtering circuitry depends on Amiga model. Older Amigas seem
+ * to have a 6 dB/oct RC filter with cutoff frequency such that the -6 dB
+ * point for filter is reached at 6 kHz, while newer Amigas have no filtering.
+ *
+ * The LED filter is complicated, and we are modelling it with a pair of
+ * RC filters, the other providing a highboost. The LED starts to cut
+ * into signal somewhere around 5-6 kHz, and there's some kind of highboost
+ * in effect above 12 kHz.
+ *
+ * The sinc interpolator has the filter built into its BLEP tables
+ * (winsinc_integral[]: 0/1 = A500 LED off/on, 2/3 = A1200 LED off/on,
+ * 4 = no filter); the other interpolators run the RC filters below over
+ * the mixed output.
+ */
+enum {
+    FILTER_NONE = 0,
+    FILTER_MODEL_A500,
+    FILTER_MODEL_A1200
+};
+
+/* denormals are very small floating point numbers that force FPUs into slow
+ * mode. All lowpass filters using floats are suspectible to denormals unless
+ * a small offset is added to avoid very small floating point numbers. */
+#define DENORMAL_OFFSET (1E-10)
+
+static struct filter_state {
+    float rc1, rc2, rc3, rc4, rc5;
+} sound_filter_state[2];
+
+static float a500e_filter1_a0;
+static float a500e_filter2_a0;
+static float filter_a0; /* a500 and a1200 use the same */
+
+/* -1 = LED filter always off, 0 = follows the power LED, 1 = always on */
+static int led_filter_forced = -1;
+static int sound_use_filter, sound_use_filter_sinc;
+/* settings the coefficients were computed for (-1 = not yet) */
+static int filter_setup_freq = -1, filter_setup_mode = -1, filter_setup_type = -1;
+
+STATIC_INLINE int led_filter_on (void)
+{
+    return led_filter_forced > 0 || (led_filter_forced == 0 && (gui_ledstate & 1));
+}
+
+static int filter (int input, struct filter_state *fs)
+{
+    int o;
+    float normal_output, led_output;
+
+    input = (uae_s16)input;
+    switch (sound_use_filter) {
+
+    case FILTER_MODEL_A500:
+	fs->rc1 = (float)(a500e_filter1_a0 * input + (1.0f - a500e_filter1_a0) * fs->rc1 + DENORMAL_OFFSET);
+	fs->rc2 = a500e_filter2_a0 * fs->rc1 + (1.0f - a500e_filter2_a0) * fs->rc2;
+	normal_output = fs->rc2;
+
+	fs->rc3 = filter_a0 * normal_output + (1 - filter_a0) * fs->rc3;
+	fs->rc4 = filter_a0 * fs->rc3       + (1 - filter_a0) * fs->rc4;
+	fs->rc5 = filter_a0 * fs->rc4       + (1 - filter_a0) * fs->rc5;
+
+	led_output = fs->rc5;
+	break;
+
+    case FILTER_MODEL_A1200:
+	normal_output = (float)input;
+
+	fs->rc2 = (float)(filter_a0 * normal_output + (1 - filter_a0) * fs->rc2 + DENORMAL_OFFSET);
+	fs->rc3 = filter_a0 * fs->rc2       + (1 - filter_a0) * fs->rc3;
+	fs->rc4 = filter_a0 * fs->rc3       + (1 - filter_a0) * fs->rc4;
+
+	led_output = fs->rc4;
+	break;
+
+    case FILTER_NONE:
+    default:
+	return input;
+    }
+
+    if (led_filter_on ())
+	o = (int)led_output;
+    else
+	o = (int)normal_output;
+
+    if (o > 32767)
+	o = 32767;
+    else if (o < -32768)
+	o = -32768;
+
+    return o;
+}
+
+/* filters one mixed 16 bit output word (num: 0 = mono/left, 1 = right) */
+STATIC_INLINE uae_u32 do_filter (uae_u32 data, int num)
+{
+    if (sound_use_filter)
+	return (uae_u32)filter ((int)data, &sound_filter_state[num]);
+    return data;
+}
+
+/*
+ * v21: extra sound streams (UAESND sound board, sndboard.c), after the
+ * extra streams of WinUAE audio.cpp. A stream delivers one frame of up to
+ * 8 channels every "evtime" cycles (same unit as the Paula periods): when
+ * it is due, update_audio() calls the stream's callback, which fetches the
+ * next frame and passes it with audio_stream_state(). The output mixes the
+ * front channels (left, right) of every stream into the Paula output,
+ * linearly interpolated between the last two frames; the other channels
+ * are muted, as in WinUAE with a stereo host output.
+ */
+#define AUDIO_STREAMS 8
+
+static struct audio_stream {
+    audio_stream_callback cb;
+    unsigned long evtime;       /* until the next frame, MAX_EV = idle */
+    unsigned long period;       /* length of the current frame */
+    int cur[2], last[2];        /* left/right of the last two frames */
+} audio_streams[AUDIO_STREAMS];
+static unsigned int audio_streams_active; /* bit mask */
+static int stream_mix_right;              /* right channel of this output sample */
+
+int audio_stream_enable (int enable, int id, audio_stream_callback cb)
+{
+    int i;
+
+    if (!enable) {
+	if (id >= 1 && id <= AUDIO_STREAMS) {
+	    memset (&audio_streams[id - 1], 0, sizeof audio_streams[0]);
+	    audio_streams[id - 1].evtime = MAX_EV;
+	    audio_streams_active &= ~(1u << (id - 1));
+	}
+	return 0;
+    }
+    for (i = 0; i < AUDIO_STREAMS; i++) {
+	if (!(audio_streams_active & (1u << i))) {
+	    memset (&audio_streams[i], 0, sizeof audio_streams[0]);
+	    audio_streams[i].cb = cb;
+	    audio_streams[i].evtime = CYCLE_UNIT;     /* first frame at once */
+	    audio_streams[i].period = CYCLE_UNIT;
+	    audio_streams_active |= 1u << i;
+	    return i + 1;
+	}
+    }
+    return 0;
+}
+
+void audio_stream_state (int id, const int *samples, int nch, unsigned long evtime)
+{
+    struct audio_stream *as;
+    int l = 0, r = 0;
+
+    if (id < 1 || id > AUDIO_STREAMS)
+	return;
+    as = &audio_streams[id - 1];
+    if (samples && nch > 0) {
+	l = samples[0];
+	r = nch > 1 ? samples[1] : samples[0];
+    }
+    as->last[0] = as->cur[0];
+    as->last[1] = as->cur[1];
+    as->cur[0] = l;
+    as->cur[1] = r;
+    if (evtime == 0)
+	evtime = MAX_EV;
+    as->evtime = evtime;
+    as->period = evtime;
+}
+
+/* adds the streams to one mixed 16 bit output word: ch -1 = mono output,
+ * 0 = left, 1 = right (always after left, uses the value computed there) */
+STATIC_INLINE uae_u32 mix_streams (uae_u32 data, int ch)
+{
+    int i, v, sum[2];
+
+    if (!audio_streams_active)
+	return data;
+    if (ch == 1) {
+	v = (int)data + stream_mix_right;
+    } else {
+	sum[0] = sum[1] = 0;
+	for (i = 0; i < AUDIO_STREAMS; i++) {
+	    struct audio_stream *as = &audio_streams[i];
+	    int c;
+	    if (!(audio_streams_active & (1u << i)))
+		continue;
+	    for (c = 0; c < 2; c++) {
+		int s = as->cur[c];
+		if (as->evtime != MAX_EV && as->period > 0 && as->evtime <= as->period) {
+		    /* frac 0..256 of the way from the last to the current frame */
+		    int frac = (int)(((uae_u64)(as->period - as->evtime) << 8) / as->period);
+		    s = as->last[c] + (((as->cur[c] - as->last[c]) * frac) >> 8);
+		}
+		sum[c] += s;
+	    }
+	}
+	if (ch < 0) {
+	    v = (int)data + (sum[0] + sum[1]) / 2;
+	} else {
+	    v = (int)data + sum[0];
+	    stream_mix_right = sum[1];
+	}
+    }
+    if (v > 32767)
+	v = 32767;
+    else if (v < -32768)
+	v = -32768;
+    return (uae_u32)v;
+}
+
+/* This computes the 1st order low-pass filter term b0.
+ * The a1 term is 1.0 - b0. The center frequency marks the -3 dB point. */
+static float rc_calculate_a0 (int sample_rate, int cutoff_freq)
+{
+    double omega;
+
+    /* The BLT correction formula below blows up if the cutoff is above nyquist. */
+    if (cutoff_freq >= sample_rate / 2)
+	return 1.0f;
+
+    omega = 2.0 * M_PI * cutoff_freq / sample_rate;
+    /* Compensate for the bilinear transformation. This allows us to specify the
+     * stop frequency more exactly, but the filter becomes less steep further
+     * from stopband. */
+    omega = tan (omega / 2.0) * 2.0;
+    return (float)(1.0 / (1.0 + 1.0 / omega));
+}
+
+/* recomputes the filter coefficients when the settings or the output
+ * rate changed; called from check_prefs_changed_audio() */
+static void audio_filter_setup (int sinc)
+{
+    int model;
+
+    led_filter_forced = -1; /* always off */
+    model = FILTER_NONE;
+    if (currprefs.sound_filter != FILTER_SOUND_OFF) {
+	if (currprefs.sound_filter == FILTER_SOUND_ON)
+	    led_filter_forced = 1;
+	else
+	    led_filter_forced = 0;
+	model = currprefs.sound_filter_type == FILTER_SOUND_TYPE_A1200 ? FILTER_MODEL_A1200 : FILTER_MODEL_A500;
+    }
+    /* the sinc interpolator filters through its BLEP tables */
+    sound_use_filter      = sinc ? FILTER_NONE : model;
+    sound_use_filter_sinc = sinc ? model : FILTER_NONE;
+
+    if (currprefs.sound_freq != filter_setup_freq
+	|| currprefs.sound_filter != filter_setup_mode
+	|| currprefs.sound_filter_type != filter_setup_type) {
+	int freq = currprefs.sound_freq > 0 ? currprefs.sound_freq : DEFAULT_SOUND_FREQ;
+
+	a500e_filter1_a0 = rc_calculate_a0 (freq, 6200);
+	a500e_filter2_a0 = rc_calculate_a0 (freq, 20000);
+	filter_a0 = rc_calculate_a0 (freq, 7000);
+	memset (sound_filter_state, 0, sizeof sound_filter_state);
+	filter_setup_freq = currprefs.sound_freq;
+	filter_setup_mode = currprefs.sound_filter;
+	filter_setup_type = currprefs.sound_filter_type;
+    }
+}
+
 /* this interpolator performs BLEP mixing (bleps are shaped like integrated sinc
  * functions) with a type of BLEP that matches the filtering configuration. */
 STATIC_INLINE void samplexx_sinc_handler (int *datasp)
@@ -208,20 +480,13 @@ STATIC_INLINE void samplexx_sinc_handler (int *datasp)
     int i, n;
     int const *winsinc;
 
-#if 1
-    /* Amiga 500 filter model is default for now. Put n=2 for A1200. */
-    n = 0;
-    if (gui_ledstate & 1) /* power led */
-	n += 1;
-#else
     if (sound_use_filter_sinc) {
 	n = (sound_use_filter_sinc == FILTER_MODEL_A500) ? 0 : 2;
-	if (led_filter_on)
+	if (led_filter_on ())
 	    n += 1;
     } else {
 	n = 4;
     }
-#endif
     winsinc = winsinc_integral[n];
 
     for (i = 0; i < 4; i += 1) {
@@ -248,6 +513,8 @@ static void sample16i_sinc_handler (void)
     samplexx_sinc_handler (datas);
     data1 = datas[0] + datas[3] + datas[1] + datas[2];
     FINISH_DATA (data1, 2);
+    data1 = (int)do_filter (data1, 0);
+    data1 = (int)mix_streams (data1, -1);
     PUT_SOUND_WORD_MONO (data1);
     check_sound_buffers ();
 }
@@ -272,6 +539,8 @@ void sample16_handler (void)
     {
 	uae_u32 data = SBASEVAL16(2) + data0;
 	FINISH_DATA (data, 2);
+	data = do_filter (data, 0);
+	data = mix_streams (data, -1);
 	PUT_SOUND_WORD_MONO (data);
     }
     check_sound_buffers ();
@@ -324,6 +593,8 @@ static void sample16i_rh_handler (void)
     {
 	uae_u32 data = SBASEVAL16(2) + data0;
 	FINISH_DATA (data, 2);
+	data = do_filter (data, 0);
+	data = mix_streams (data, -1);
 	PUT_SOUND_WORD_MONO (data);
     }
     check_sound_buffers ();
@@ -395,6 +666,8 @@ static void sample16i_crux_handler (void)
     {
 	uae_u32 data = SBASEVAL16(2) + data0;
 	FINISH_DATA (data, 2);
+	data = do_filter (data, 0);
+	data = mix_streams (data, -1);
 	PUT_SOUND_WORD_MONO (data);
     }
     check_sound_buffers ();
@@ -409,8 +682,12 @@ static void sample16si_sinc_handler (void)
     data1 = datas[0] + datas[3];
     data2 = datas[1] + datas[2];
     FINISH_DATA (data1, 1);
+    data1 = (int)do_filter (data1, 0);
+    data1 = (int)mix_streams (data1, 0);
     put_sound_word_left (data1);
     FINISH_DATA (data2, 1);
+    data2 = (int)do_filter (data2, 1);
+    data2 = (int)mix_streams (data2, 1);
     put_sound_word_right (data2);
     check_sound_buffers ();
 }
@@ -435,6 +712,8 @@ void sample16s_handler (void)
     {
 	uae_u32 data = SBASEVAL16(1) + data0;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 0);
+	data = mix_streams (data, 0);
 	put_sound_word_left (data);
     }
 
@@ -442,6 +721,8 @@ void sample16s_handler (void)
     {
 	uae_u32 data = SBASEVAL16(1) + data1;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 1);
+	data = mix_streams (data, 1);
 	put_sound_word_right (data);
     }
 
@@ -514,12 +795,16 @@ static void sample16si_crux_handler (void)
     {
 	uae_u32 data = SBASEVAL16 (1) + data0;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 0);
+	data = mix_streams (data, 0);
 	put_sound_word_left (data);
     }
 
     {
 	uae_u32 data = SBASEVAL16 (1) + data1;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 1);
+	data = mix_streams (data, 1);
 	put_sound_word_right (data);
     }
     check_sound_buffers ();
@@ -572,12 +857,16 @@ static void sample16si_rh_handler (void)
     {
 	uae_u32 data = SBASEVAL16(1) + data0;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 0);
+	data = mix_streams (data, 0);
 	put_sound_word_left (data);
     }
 
     {
 	uae_u32 data = SBASEVAL16(1) + data1;
 	FINISH_DATA (data, 1);
+	data = do_filter (data, 1);
+	data = mix_streams (data, 1);
 	put_sound_word_right (data);
     }
     check_sound_buffers ();
@@ -954,6 +1243,12 @@ void check_prefs_changed_audio (void)
     sample_prehandler = NULL;
     if (sample_handler == sample16si_sinc_handler || sample_handler == sample16i_sinc_handler)
 	sample_prehandler = sinc_prehandler;
+
+    /* v21: the output filter can change at any time (no reopen of the
+     * sound output needed) */
+    currprefs.sound_filter = changed_prefs.sound_filter;
+    currprefs.sound_filter_type = changed_prefs.sound_filter_type;
+    audio_filter_setup (sample_prehandler == sinc_prehandler);
     if (currprefs.produce_sound == 0) {
 	eventtab[ev_audio].active = 0;
 	events_schedule ();
@@ -970,6 +1265,7 @@ void update_audio (void)
     n_cycles = get_cycles () - last_cycles;
     for (;;) {
 	unsigned long int best_evtime = n_cycles + 1;
+	int i;
 
 	if (audio_channel[0].evtime != MAX_EV && best_evtime > audio_channel[0].evtime)
 	    best_evtime = audio_channel[0].evtime;
@@ -979,6 +1275,15 @@ void update_audio (void)
 	    best_evtime = audio_channel[2].evtime;
 	if (audio_channel[3].evtime != MAX_EV && best_evtime > audio_channel[3].evtime)
 	    best_evtime = audio_channel[3].evtime;
+
+	/* v21: extra streams (sndboard.c) */
+	if (audio_streams_active) {
+	    for (i = 0; i < AUDIO_STREAMS; i++) {
+		if ((audio_streams_active & (1u << i)) && audio_streams[i].evtime != MAX_EV
+		    && best_evtime > audio_streams[i].evtime)
+		    best_evtime = audio_streams[i].evtime;
+	    }
+	}
 
 	if (currprefs.produce_sound > 1 && best_evtime > next_sample_evtime)
 	    best_evtime = next_sample_evtime;
@@ -994,6 +1299,12 @@ void update_audio (void)
 	    audio_channel[2].evtime -= best_evtime;
 	if (audio_channel[3].evtime != MAX_EV)
 	    audio_channel[3].evtime -= best_evtime;
+	if (audio_streams_active) {
+	    for (i = 0; i < AUDIO_STREAMS; i++) {
+		if ((audio_streams_active & (1u << i)) && audio_streams[i].evtime != MAX_EV)
+		    audio_streams[i].evtime -= best_evtime;
+	    }
+	}
 
 	n_cycles -= best_evtime;
 	if (currprefs.produce_sound > 1) {
@@ -1014,6 +1325,23 @@ void update_audio (void)
 	    audio_handler (2, 1);
 	if (audio_channel[3].evtime == 0)
 	    audio_handler (3, 1);
+	if (audio_streams_active) {
+	    for (i = 0; i < AUDIO_STREAMS; i++) {
+		struct audio_stream *as = &audio_streams[i];
+		if ((audio_streams_active & (1u << i)) && as->evtime == 0) {
+		    /* the callback sets the next frame and evtime, or the
+		     * stream idles (it may also free the stream) */
+		    if (!as->cb || !as->cb (i + 1)) {
+			if (audio_streams_active & (1u << i)) {
+			    as->cur[0] = as->cur[1] = as->last[0] = as->last[1] = 0;
+			    as->evtime = MAX_EV;
+			}
+		    } else if (as->evtime == 0) {
+			as->evtime = MAX_EV;
+		    }
+		}
+	    }
+	}
     }
     last_cycles = get_cycles () - n_cycles;
 }

@@ -1,0 +1,32 @@
+UAESND AHI driver for E-UAE
+===========================
+
+These files are for the emulated Amiga, not for AmigaOS 4. They let AHI
+programs in the emulated Amiga play through the UAESND sound card of
+E-UAE (Sound page: "UAESND sound card"), with up to 8 streams of 8, 16,
+24 or 32 bit samples, mixed by the emulator.
+
+
+Installation (in the emulated Amiga)
+------------------------------------
+
+ 1. Install AHI 4 or newer (Aminet: driver/audio/m68k-amigaos-ahiusr).
+ 2. Copy Devs/AHI/uaesnd.audio to DEVS:AHI/
+ 3. Copy Devs/AudioModes/UAESND to DEVS:AudioModes/
+ 4. Open the AHI preferences and choose one of the modes
+    "uaesnd: Stereo", "uaesnd: HiFi Stereo" or "uaesnd: 7.1".
+
+The driver needs a 68020 or better and the sound card switched on in
+E-UAE (Sound page). The sound emulation must be on (mode not "Off").
+Recording is not supported. In the 7.1 mode only the front channels are
+heard (the output of E-UAE is stereo).
+
+
+Credits and license
+-------------------
+
+uaesnd.audio is the UAESND AHI driver v2 of Amiberry's host-tools
+(https://github.com/BlitterStudio/host-tools, Dimitris Panokostas), based
+on the driver by Toni Wilen (WinUAE). License: GNU GPL version 3 or later.
+The source is in src/ (unchanged). E-UAE builds it on Linux with
+"python3 tools/mkahi.py" (GNU 68k assembler, no vasm needed).

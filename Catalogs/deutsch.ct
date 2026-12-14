@@ -1,7 +1,7 @@
 ; Deutsche Uebersetzung (E-UAE ReAction GUI). Zeichensatz: ISO-8859-1 (Latin-1).
 ; Platzhalter (%s, %d) und \n muessen unveraendert bleiben.
 ;
-## version $VER: E-UAE.catalog 1.5 (28.10.2026)
+## version $VER: E-UAE.catalog 1.6 (14.12.2026)
 ## codeset 0
 ## language deutsch
 ;
@@ -2104,4 +2104,48 @@ Der Amiga-Mauszeiger folgt dem Workbench-Zeiger, ohne die Maus einzufangen: der 
 MSG_SET_525
 Flie\xDFkommaeinheit des 68020: 68881 oder 68882. Programme und das System unterscheiden sie am FSAVE-Rahmen; manche Programme brauchen einen 68882. 68040 und 68060 haben ihre FPU eingebaut.
 ; Floating point unit of the 68020: 68881 or 68882. Programs and the system tell them apart by the FSAVE frame; some programs need a 68882. 68040 and 68060 have their FPU built in.
+;
+MSG_SET_526
+Filter:
+; Filter:
+;
+MSG_SET_527
+A500 (Power-LED)
+; A500 (power LED)
+;
+MSG_SET_528
+A1200 (Power-LED)
+; A1200 (power LED)
+;
+MSG_SET_529
+A500 (immer an)
+; A500 (always on)
+;
+MSG_SET_530
+A1200 (immer an)
+; A1200 (always on)
+;
+MSG_SET_531
+Tiefpassfilter des Amiga-Audioausgangs. A500: fester Filter plus LED-Filter; A1200: nur der LED-Filter. Power-LED: der LED-Filter folgt wie beim echten Amiga der Power-LED (Programme schalten ihn); immer an: der LED-Filter ist immer aktiv.
+; Low-pass filter of the Amiga audio output. A500: fixed filter plus the LED filter; A1200: only the LED filter. Power LED: the LED filter follows the power LED as on the real Amiga (programs switch it); always on: the LED filter is always active.
+;
+MSG_SET_532
+Soundkarte
+; Sound card
+;
+MSG_SET_533
+Soundkarte UAESND (AHI-Treiber uaesnd.audio)
+; UAESND sound card (AHI driver uaesnd.audio)
+;
+MSG_SET_534
+Emulierte Soundkarte f\xFCr AHI (wie in WinUAE): uaesnd.audio nach DEVS:AHI und UAESND nach DEVS:AudioModes des emulierten Systems kopieren und in den AHI-Einstellungen einen uaesnd-Modus w\xE4hlen. Braucht die Sound-Emulation (Modus nicht Aus).
+; Emulated sound card for AHI (as in WinUAE): copy uaesnd.audio to DEVS:AHI and UAESND to DEVS:AudioModes of the emulated system and choose a uaesnd mode in the AHI prefs. Needs sound emulation (mode not Off).
+;
+MSG_SET_535
+Zwischenablage mit AmigaOS 4 teilen
+; Share the clipboard with AmigaOS 4
+;
+MSG_SET_536
+In AmigaOS 4 kopierte Texte und Bilder lassen sich im emulierten Amiga einf\xFCgen und umgekehrt (Zwischenablage Unit 0). Braucht Kickstart 2.04 oder neuer und DEVS:clipboard.device im emulierten System.
+; Text and pictures copied in AmigaOS 4 can be pasted in the emulated Amiga and the other way round (clipboard unit 0). Needs Kickstart 2.04 or newer and DEVS:clipboard.device in the emulated system.
 ;

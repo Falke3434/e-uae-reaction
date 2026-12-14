@@ -3,6 +3,44 @@
 Base: E-UAE 0.8.29-WIP with the ReAction GUI ("e-uae-reaction").
 Items marked **[core]** touch the CPU/FPU emulation; everything else is GUI / platform.
 
+## v21 – Paula audio filter, UAESND sound card for AHI, clipboard sharing with AmigaOS 4
+Audio, expansion boards and GUI. New config keys `sound_filter` (`off`, `emulated`, `on`), `sound_filter_type` (`standard` = A500, `enhanced` = A1200), `uaesnd` and `clipboard_sharing` (all as in WinUAE, except `uaesnd`). **`sh configure ...` again and `make clean` before building** (new source files `sndboard.c` and `clipboard.c`; `options.h`, `audio.h` and `native2amiga.h` changed).
+
+### Paula output filter
+- **Filter for every interpolation** (`audio.c`, from WinUAE `audio.cpp`): the A500 model (fixed 6 dB/oct RC filter plus the LED filter) or the A1200 model (only the LED filter), the LED filter following the power LED or always on. Before, only *Sinc* had a filter (always the A500 model with the LED); *None*, *RH* and *Crux* had none. *Sinc* still filters through its BLEP tables, now with the chosen model (`sound_use_filter_sinc` was never set; the `#else` branch with the table for "no filter" was dead code).
+- Default `emulated`/A500 (as WinUAE). The model presets of the Hardware page set A1200 for AGA machines, A500 otherwise (as WinUAE). A configuration without `sound_filter_type` (from before v21) gets the model of its chipset, so an A1200 configuration does not get the fixed A500 low-pass.
+- **[GUI] Sound page:** *Filter:* Off / A500 (power LED) / A1200 (power LED) / A500 (always on) / A1200 (always on). Takes effect at once, also while the emulation runs.
+
+### UAESND sound card
+- **New `sndboard.c`:** the UAESND board of WinUAE `sndboard.cpp` (Toni Wilen): Zorro II, manufacturer 6502, product 2, 8 streams of up to 8 channels with 8/16/24/32 bit samples, sample sets with repeat and chaining, latches, mono panning, stream interrupts (level 6) and the timer that AHI uses for its PlayerFunc. Not included: recording (the capability bits offer no capture), the Zorro III variant, Toccata/Prelude.
+- **Extra sound streams in `audio.c`** (`audio_stream_enable()`, `audio_stream_state()`, after WinUAE): each stream delivers its frames at its own rate inside `update_audio()`; the front channels (left, right) are mixed into the output after the Paula filter, linearly interpolated; other channels are muted, as in WinUAE with a stereo output.
+- Fixed while porting: reading the interrupt enable/request masks with byte accesses ($F4-$FB) used the wrong shift (WinUAE: offset from $F0); a byte write to the allocation mask ($E0-$E3) shifted the new value twice; a frequency in Paula periods ($FFFFxxxx) is now counted in color clocks (WinUAE used the period as 1/512 of a clock).
+- The board is only there when sound emulation is on (mode not *Off*): the streams run in the sound emulation, AHI would otherwise wait for their interrupts forever.
+- **AHI driver for the emulated Amiga** in `amiga/ahi/`: `Devs/AHI/uaesnd.audio` and `Devs/AudioModes/UAESND` (modes "uaesnd: Stereo", "uaesnd: HiFi Stereo", "uaesnd: 7.1"). Source: the UAESND AHI driver v2 of Amiberry's host-tools (Dimitris Panokostas, based on Toni Wilen's driver; GPL), unchanged. Built on Linux without vasm: `tools/devpac2gas.py` translates the Devpac source to GNU as, `tools/mkahi.py` assembles it and writes the hunk file; the AHI and NDK definitions are in `amiga/ahi/include`. The build script copies the files to `Amiga/AHI` of the distribution.
+- **Test** (`tools/uaesndtest/`): the driver runs in a 68020 emulator (unicorn) against the real `sndboard.c` and the stream code of `audio.c`: library init, AllocAudio, LoadSound, Start, SetVol/SetFreq/SetSound (16 bit mono and stereo, 8 bit), sample values and pitch at the output, PlayerFunc at 50 Hz, SoundFunc at sample start and loop, Stop, FreeAudio, Expunge - all passed.
+- **[GUI] Sound page:** *Sound card* group with *UAESND sound card (AHI driver uaesnd.audio)*; locked while the emulation runs.
+
+### Clipboard sharing
+- **New `clipboard.c`** (after WinUAE's clipboard sharing): text and pictures copied in AmigaOS 4 can be pasted in the emulated Amiga and the other way round. Both sides keep the clip in clipboard.device unit 0 as IFF (FTXT, ILBM, ...), so the data is passed through unchanged. Host side: the clip ID of AmigaOS 4 is checked twice a second; own writes are not sent back (no echo in either direction). Clips larger than 10 MB are not passed; at boot only clips up to 30 KB (as WinUAE).
+- **Amiga side** (`amiga/source/clipboard68k.S`, assembled into `src/clipboard_68k.h` by `tools/mk68kblob.py`, written into the rtarea at start): a Resident built by the DiagEntry of the filesys board starts a task, the task creates the process "UAE clipboard sharing" once dos.library is there, the process opens clipboard.device and installs a change hook. Needs Kickstart 2.04 or newer and `DEVS:clipboard.device`, as WinUAE; the process has no "insert volume" requesters. Works with every Kickstart that has V37 (WinUAE uses RTF_AFTERDOS, which is missing or broken before V39).
+- `native2amiga.c`: `uae_Signal_ifroom()` - a signal from the emulation thread that never waits (`uae_Signal()` can block when the pipe is full, and only this thread empties it).
+- The filesys board (boot ROM) is now also enabled for clipboard sharing.
+- **Test** (`tools/cliptest/`): the 68k code and `clipboard.c` (AmigaOS 4 path, the host clipboard replaced by a C stand-in) run in a 68020 emulator with the task and the process as cooperative contexts: Resident, task, waiting for dos.library, process, change hook, host clip to the Amiga at start, Amiga copy to the host, no echo, host copy to the Amiga, too large clip skipped - all passed.
+- **[GUI] Configuration page:** *Share the clipboard with AmigaOS 4*; locked while the emulation runs.
+
+### Catalogs
+- 11 new texts (MSG_SET_526 - MSG_SET_536), German and Italian translations (catalog versions 1.6 and 1.2).
+
+## v20 – AmigaGFX fixes, filesystem packets, Italian catalog
+Released on OS4Depot.
+
+### Fixes
+- **AmigaGFX:** correct RTG output on 15-bit host screens and 16-bit swap table.
+- Extended filesystem packet support.
+
+### GUI
+- Italian catalog (`italiano.catalog`).
+
 ## v19 – FPU: 68881/68882 model, exceptions and FPSR exception bits, NaN/infinity in the extended format, JIT crash on the X5000
 Core (FPU emulation `fpp.c`, JIT FPU) and GUI. New config key `fpu_model` (68881 or 68882, as in WinUAE; default 68881). **`make clean` before building** (`struct uae_prefs` in `options.h` and `newcpu.h` changed).
 

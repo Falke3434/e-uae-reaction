@@ -1,7 +1,7 @@
 # E-UAE ReAction
 
 Amiga emulator for **AmigaOS 4.1 (PPC)** with a native **ReAction GUI**.
-E-UAE 2.0.0 / ReAction GUI 1.0 (internal build number: v19, see [CHANGELOG.md](CHANGELOG.md)).
+E-UAE 2.0.0 / ReAction GUI 1.0 (internal build number: v21, see [CHANGELOG.md](CHANGELOG.md)).
 
 This is a fork of [khval/e-uae-1-0-0](https://github.com/khval/e-uae-1-0-0)
 (branch `uae-1-1-2`, E-UAE PowerPC JIT project v1.1.2, based on E-UAE 0.8.29-WIP).
@@ -15,6 +15,8 @@ Details per build are in [CHANGELOG.md](CHANGELOG.md). In short:
 - ReAction configuration GUI (`src/gui-reaction/`) with locale catalogs and tooltips
 - CD32 emulation: Akiko chip ported from WinUAE (CD-ROM controller, C2P, NVRAM), CD32 ROMs, CD32 pad
 - CD-ROM images (ISO, CUE/BIN), IDE controller emulation (Gayle / A4000 IDE)
+- UAESND sound card from WinUAE with an AHI driver for the emulated Amiga (`amiga/ahi/`), Paula output filter (A500/A1200)
+- Clipboard sharing with AmigaOS 4 (text and pictures)
 - Rewritten `bsdsocket.library` emulation, LHA/LZH and LZX archive support
 - Fixes and improvements in the CPU/FPU core (items marked **[core]** in the changelog)
 - Hand-written, minimal `configure` that runs in the AmigaOS shell

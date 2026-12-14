@@ -297,6 +297,12 @@ if [ -n "$DO_DIST" ]; then
     fi
     # Icons aus package/ (ADF-files.info, config.info) – wie make_lha
     [ -d "$SRC/package" ] && cp -a "$SRC"/package/. "$DIST/" 2>/dev/null || true
+    # AHI-Treiber fuer den emulierten Amiga (UAESND-Soundkarte)
+    if [ -d "$SRC/amiga/ahi/Devs" ]; then
+        mkdir -p "$DIST/Amiga/AHI"
+        cp -a "$SRC/amiga/ahi/Devs" "$DIST/Amiga/AHI/"
+        cp "$SRC/amiga/ahi/README" "$DIST/Amiga/AHI/"
+    fi
 
     ok "Distributions-Ordner erstellt: $DIST"
     info "Kickstart-ROM und ADFs/HDFs selbst dazulegen; Start: 'E-UAE' (ReAction-Konfigurations-GUI)."

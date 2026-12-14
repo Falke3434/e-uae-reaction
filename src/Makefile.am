@@ -73,7 +73,7 @@ dist_noinst_DATA = \
 
 noinst_HEADERS = \
 	include/akiko.h		include/ar.h		\
-	include/gayle.h		\
+	include/gayle.h		include/sndboard.h	include/clipboard.h	\
 	include/audio.h		include/autoconf.h	\
 	include/blitter.h	include/blkdev.h	include/cdimage.h	include/filesys_cdfs.h	\
 	include/bsdsocket.h 	include/caps.h		\
@@ -136,7 +136,7 @@ uae_SOURCES = \
 	lha_larc.c lha_maketbl.c lha_shuf.c lha_slide.c lha_util.c \
 	gfxutil.c audio.c sinctable.c drawing.c \
 	native2amiga.c disk.c crc32.c savestate.c unzip.c \
-	uaeexe.c uaelib.c fdi2raw.c hotkeys.c gayle.c \
+	uaeexe.c uaelib.c fdi2raw.c hotkeys.c gayle.c sndboard.c clipboard.c \
 	ar.c driveclick.c enforcer.c misc.c \
 	missing.c readcpu.c
 

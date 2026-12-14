@@ -20,6 +20,7 @@ void uae_Cause(uaecptr interrupt);
 void uae_ReplyMsg(uaecptr msg);
 void uae_PutMsg(uaecptr port, uaecptr msg);
 void uae_Signal(uaecptr task, uae_u32 mask);
+int uae_Signal_ifroom(uaecptr task, uae_u32 mask);
 void uae_NotificationHack(uaecptr, uaecptr);
 #endif
 void uae_NewList(uaecptr list);

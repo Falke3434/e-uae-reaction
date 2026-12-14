@@ -44,6 +44,7 @@
 #include "gui.h"
 #include "savestate.h"
 #include "picasso96.h"
+#include "clipboard.h"
 
 #ifdef TARGET_AMIGAOS
 # include <dos/dos.h>
@@ -4390,6 +4391,8 @@ static uae_u32 REGPARAM2 filesys_diagentry (TrapContext *context)
     /* built-in uaegfx.card (only with graphics card memory) */
     resaddr = uaegfx_add_resident (resaddr);
 #endif
+    /* v21: clipboard sharing (clipboard.c) */
+    resaddr = clipboard_startup (resaddr);
 
     /* scan for Residents and return pointer to array of them */
     residents = resaddr;
