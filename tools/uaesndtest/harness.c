@@ -23,6 +23,12 @@ uae_u8 *baseaddr[MEMORY_BANKS];
 int irq6_requests;
 int log_lines;
 
+/* audio.c: output clock (PAL, no vsync) */
+uae_u64 audio_base_clock (void)
+{
+    return (uae_u64)227 * 312 * 50;
+}
+
 void INTREQ_0 (uae_u16 v)
 {
     if ((v & 0x8000) && (v & 0x2000))

@@ -144,13 +144,16 @@ static int iabs (int v)
     return v < 0 ? -v : v;
 }
 
-/* chipset clock in cycles per second, as update_sound() (audio.c) */
+/* chipset clock in cycles per second, the same as the sound output uses
+ * (audio.c, update_sound()). Before, it was taken from vblank_hz with a
+ * fixed 312 lines: in a chipset mode with another refresh rate (e.g.
+ * 59 Hz, 264 lines) the streams then played up to 18% too slow. */
 static uae_u64 base_event_clock (void)
 {
-    uae_u64 lines = currprefs.ntscmode ? (uae_u64)MAXHPOS_NTSC * MAXVPOS_NTSC
-				       : (uae_u64)MAXHPOS_PAL * MAXVPOS_PAL;
-    return lines * (vblank_hz > 0 ? vblank_hz : 50);
+    return audio_base_clock ();
 }
+
+static uae_u64 uaesnd_last_base;   /* clock the stream periods were computed with */
 
 static void uaesnd_update_info (struct uaesndboard_data *data)
 {
@@ -1211,6 +1214,16 @@ void uaesnd_hsync (void)
     now = get_cycles ();
     elapsed = now - uaesnd_last_cycles;
     uaesnd_last_cycles = now;
+    if (base_event_clock () != uaesnd_last_base) {
+	/* the output clock has changed (other display mode, vsync):
+	 * compute the stream periods again (timers read theirs anew) */
+	uaesnd_last_base = base_event_clock ();
+	for (i = 0; i < MAX_UAE_STREAMS; i++) {
+	    struct uaesndboard_stream *s = &data->stream[i];
+	    if (s->freq != 0 && (s->freq >> 16) != 0xffff)
+		s->event_time = (unsigned long)(uaesnd_last_base * CYCLE_UNIT * 256 / s->freq);
+	}
+    }
     for (i = 0; i < MAX_UAE_STREAMS; i++) {
 	struct uaesndboard_stream *s = &data->stream[i];
 	int n = 0;

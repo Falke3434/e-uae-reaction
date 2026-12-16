@@ -92,6 +92,14 @@ extern struct GraphicsIFace *IGraphics;
 
 extern char remap_scancode[256];
 
+/* Mouse wheel (AmigaOS 4 IDCMP_EXTENDEDMOUSE, intuition/intuition.h) */
+#ifndef IDCMP_EXTENDEDMOUSE
+#define IDCMP_EXTENDEDMOUSE 0x08000000
+#endif
+#ifndef IMSGCODE_INTUIWHEELDATA
+#define IMSGCODE_INTUIWHEELDATA (1 << 15)
+#endif
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
 
@@ -1437,6 +1445,10 @@ static POINTER_STATE get_pointer_state (const struct Window *w, int mousex, int 
  * called after unlocking (Intuition functions must not run under it).
  */
 static int middle_released;
+/* v21: the host sends the wheel as IDCMP_EXTENDEDMOUSE; NewMouse raw keys
+ * of the host (0x7A-0x7D) are then ignored, else every turn would count
+ * twice. A host that only sends raw keys still works. */
+static int wheel_ext_seen;
 
 static void release_window (void)
 {
@@ -1563,7 +1575,7 @@ static int setup_customscreen (void)
 			0, 0, 800, 600, 0, 1,
 			IDCMP_MOUSEBUTTONS | IDCMP_RAWKEY | IDCMP_DISKINSERTED | IDCMP_DISKREMOVED
 				| IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW | IDCMP_MOUSEMOVE
-				| IDCMP_DELTAMOVE,
+				| IDCMP_DELTAMOVE | IDCMP_EXTENDEDMOUSE,
 			WFLG_SMART_REFRESH | WFLG_BACKDROP | WFLG_RMBTRAP | WFLG_NOCAREREFRESH
 				 | WFLG_BORDERLESS | WFLG_ACTIVATE | WFLG_REPORTMOUSE,
 			NULL, NULL, NULL, NULL, NULL, 5, 5, 800, 600,
@@ -1758,7 +1770,8 @@ static void open_window_as_last(void)
 					| IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW
 					| IDCMP_MOUSEMOVE    | IDCMP_DELTAMOVE
 					| IDCMP_CLOSEWINDOW  | IDCMP_REFRESHWINDOW
-					| IDCMP_NEWSIZE | IDCMP_INTUITICKS | IDCMP_GADGETUP,
+					| IDCMP_NEWSIZE | IDCMP_INTUITICKS | IDCMP_GADGETUP
+					| IDCMP_EXTENDEDMOUSE,
 
 			WA_Flags,	 WFLG_DRAGBAR     | WFLG_DEPTHGADGET
 					| WFLG_REPORTMOUSE | WFLG_RMBTRAP
@@ -2547,7 +2560,8 @@ static int setup_userscreen (void)
 						 | IDCMP_ACTIVEWINDOW
 						 | IDCMP_INACTIVEWINDOW
 						 | IDCMP_MOUSEMOVE
-						 | IDCMP_DELTAMOVE,
+						 | IDCMP_DELTAMOVE
+						 | IDCMP_EXTENDEDMOUSE,
 			(os39 ? WA_BackFill : TAG_IGNORE),   (ULONG) LAYERS_NOBACKFILL,
 			TAG_DONE);
 
@@ -3250,6 +3264,7 @@ void handle_events(void)
 {
 	struct IntuiMessage *msg;
 	int dmx, dmy, mx, my, class, code, qualifier;
+	int wheel_y;
 	UWORD GadgetID;
 
    /* this function is called at each frame, so: */
@@ -3293,7 +3308,14 @@ void handle_events(void)
 		mx        = msg->IDCMPWindow->MouseX; // Absolute pointer coordinates
 		my        = msg->IDCMPWindow->MouseY; // relative to the window
 		qualifier = msg->Qualifier;
-	 	GadgetID = (msg -> IAddress) ? ((struct Gadget *) ( msg -> IAddress)) -> GadgetID : 0 ;
+		/* IAddress is only a gadget for IDCMP_GADGETUP (with
+		 * IDCMP_EXTENDEDMOUSE it is a struct IntuiWheelData) */
+	 	GadgetID = (class == IDCMP_GADGETUP && msg -> IAddress)
+			? ((struct Gadget *) ( msg -> IAddress)) -> GadgetID : 0 ;
+		wheel_y = 0;
+		if (class == IDCMP_EXTENDEDMOUSE && code == IMSGCODE_INTUIWHEELDATA
+		    && msg->IAddress)
+			wheel_y = ((struct IntuiWheelData *) msg->IAddress)->WheelY;
 
 		ReplyMsg ((struct Message*)msg);
 
@@ -3363,6 +3385,10 @@ void handle_events(void)
 
 //					printf("pc rawkey %02x, amiga rawkey %02x\n",code,keycode);
 
+					/* v21: wheel already sent through IDCMP_EXTENDEDMOUSE */
+					if (wheel_ext_seen && (code & 0x7f) >= 0x7a && (code & 0x7f) <= 0x7d)
+						break;
+
 					if ((qualifier & IEQUALIFIER_REPEAT) == 0)
 					{
 						/* We just want key up/down events - not repeats */
@@ -3382,6 +3408,19 @@ void handle_events(void)
 						}
 					}
 				 }
+				break;
+
+			case IDCMP_EXTENDEDMOUSE:
+				/* v21: mouse wheel as in WinUAE (WM_MOUSEWHEEL): axis 2 of
+				 * the mouse, 120 per notch; inputdevice.c sends it to the
+				 * Amiga as NewMouse raw key 0x7A (up) or 0x7B (down), which
+				 * AmigaOS 3.2 understands without a driver (IControl).
+				 * WheelY < 0 = wheel turned up (away from the user). */
+				if (code == IMSGCODE_INTUIWHEELDATA) {
+					wheel_ext_seen = 1;
+					if (wheel_y)
+						setmousestate (0, 2, -wheel_y * 120, 0);
+				}
 				break;
 
 			case IDCMP_MOUSEMOVE:

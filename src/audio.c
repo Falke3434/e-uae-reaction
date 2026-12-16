@@ -31,6 +31,7 @@
 #endif
 #include "sinctable.h"
 #include "gui.h" /* for gui_ledstate */
+#include "xwin.h" /* for is_vsync */
 
 #include <math.h>
 #ifndef M_PI
@@ -935,8 +936,26 @@ void schedule_audio (void)
  * since it was common to all.
  * Needs further cleaning up and a better name - or replacing entirely.
  */
+/* v21: vertical frequency of the last update_sound() call; with it,
+ * audio_base_clock() gives the same clock as scaled_sample_evtime */
+static unsigned int sound_vsync_freq = VBLANK_HZ_PAL;
+
+/* chipset cycles per second on which the output sample rate is based
+ * (same formula as update_sound()); used by the extra sound streams
+ * (sndboard.c), so that they play at the same speed as the output */
+uae_u64 audio_base_clock (void)
+{
+    if (is_vsync () && sound_vsync_freq > 0) {
+	if (currprefs.ntscmode)
+	    return (uae_u64)MAXHPOS_NTSC * MAXVPOS_NTSC * sound_vsync_freq;
+	return (uae_u64)MAXHPOS_PAL * MAXVPOS_PAL * sound_vsync_freq;
+    }
+    return (uae_u64)227 * 312 * 50;
+}
+
 void update_sound (unsigned int freq)
 {
+    sound_vsync_freq = freq;
     if (obtainedfreq) {
 	if (is_vsync ()) {
 	    if (currprefs.ntscmode)

@@ -45,5 +45,6 @@ void switch_audio_interpol (void);
 typedef int (*audio_stream_callback) (int id);
 extern int  audio_stream_enable (int enable, int id, audio_stream_callback cb);
 extern void audio_stream_state (int id, const int *samples, int nch, unsigned long evtime);
+extern uae_u64 audio_base_clock (void);
 
 extern int sound_available;

@@ -126,6 +126,9 @@ v21 (E-UAE 2.0.0, ReAction GUI 1.0)
   - Clipboard shared with AmigaOS 4: text and pictures copied on one
     side can be pasted on the other (Configuration page; Kickstart 2.04
     or newer)
+ Input:
+  - Mouse wheel in the emulated Amiga (NewMouse codes, as WinUAE;
+    AmigaOS 3.2 scrolls without a driver)
 
 v20 (E-UAE 2.0.0, ReAction GUI 1.0)
  Fixes:

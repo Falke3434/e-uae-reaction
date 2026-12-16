@@ -31,6 +31,15 @@ Audio, expansion boards and GUI. New config keys `sound_filter` (`off`, `emulate
 ### Catalogs
 - 11 new texts (MSG_SET_526 - MSG_SET_536), German and Italian translations (catalog versions 1.6 and 1.2).
 
+### Sound fixes
+- **Default output rate 44100 Hz** (`sd-amigaos/sound.h`): a configuration without `sound_frequency` played at 11025 Hz (all other sound back-ends of E-UAE use 44100). Configurations that already contain 11025 Hz keep it; change it on the Sound page.
+- **UAESND speed independent of the display mode** (`sndboard.c`): the stream and timer clock now comes from the sound output (`audio_base_clock()` in `audio.c`, same formula as `update_sound()`). Before, it was taken from `vblank_hz` with a fixed 312 lines, so in a chipset mode with another refresh rate (e.g. 59 Hz with 264 lines) UAESND played up to 18% too slow. A change of the clock during playback now recomputes the stream periods.
+- `audio.c` includes `xwin.h` (implicit declaration of `is_vsync()`).
+
+### Mouse wheel
+- **Mouse wheel in the emulated Amiga** (`ami-win.c`, as WinUAE): the windows ask for `IDCMP_EXTENDEDMOUSE`; a wheel turn goes to axis 2 of the mouse (120 per notch, as `WM_MOUSEWHEEL` in WinUAE) and `inputdevice.c` sends it to the Amiga as NewMouse raw key 0x7A (up) / 0x7B (down). AmigaOS 3.2 scrolls with it without a driver (IControl *Scroll wheel enabled*), older systems with FreeWheel or similar. Before, the wheel axis was mapped but never fed. NewMouse raw keys from the host are ignored once the host has sent wheel data (no double turns).
+- `IAddress` of an IntuiMessage is only read as a gadget for `IDCMP_GADGETUP`.
+
 ## v20 – AmigaGFX fixes, filesystem packets, Italian catalog
 Released on OS4Depot.
 
