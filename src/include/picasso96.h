@@ -81,7 +81,13 @@ struct ScreenResolution
     uae_u32 height; /* in pixels */
 };
 
-#define MAX_PICASSO_MODES 64
+/* One entry per resolution and depth. The host's display database is
+ * walked at 8, then 16, then 32 bits (DX_FillResolutions), so with 64
+ * entries a host listing more than about 32 resolutions filled the table
+ * with 8- and 16-bit modes and no 32-bit mode was offered at all. 192 holds
+ * 64 resolutions at three depths; init_card_modes() stops adding when the
+ * board's 16 KB of resolution records is full. */
+#define MAX_PICASSO_MODES 192
 
 struct PicassoResolution
 {
