@@ -1326,6 +1326,15 @@ static void init_card_modes (uaecptr AmigaBoardInfo)
 
     for (i = 0; i < mode_count;) {
 	int j = i;
+	/* The LibResolution records grow up from 16 KB below the end of the
+	 * board's memory and the ModeInfo records grow down from its end: stop
+	 * before a resolution with up to MAXMODES depths would make them meet. */
+	if ((LibResolutionStructureCount + 1) * PSSO_LibResolution_sizeof
+	    + (ModeInfoStructureCount + MAXMODES) * PSSO_ModeInfo_sizeof > 16384) {
+	    write_log ("P96: no room for more resolution records; %d of %d modes offered\n",
+		       i, mode_count);
+	    break;
+	}
 	/* Add a LibResolution structure to the ResolutionsList MinList in our BoardInfo */
 	res.DisplayID = AssignModeID (DisplayModes[i].res.width,  DisplayModes[i].res.height, &non_standard_count);
 	res.BoardInfo = AmigaBoardInfo;

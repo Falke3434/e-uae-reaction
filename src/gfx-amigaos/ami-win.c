@@ -3555,6 +3555,17 @@ static void add_p96_mode (int width, int height, int depth, int *count)
 
 		write_log ("AMIGFX: Added P96 mode: %dx%dx%d\n", width, height, depth);
 	}
+	else
+	{
+		static int said;
+
+		if (!said)
+		{
+			said = 1;
+			write_log ("AMIGFX: P96 mode table full (%d modes): %dx%dx%d and later modes are not offered\n",
+				MAX_PICASSO_MODES, width, height, depth);
+		}
+	}
 }
 
 BOOL has_p96_mode( uae_u32 width, uae_u32 height, int depth, int max_modes )
