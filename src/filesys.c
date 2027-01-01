@@ -1145,6 +1145,17 @@ static void init_child_aino (Unit *unit, a_inode *base, a_inode *aino)
     aino_test (aino);
 }
 
+static int refresh_aino_file_attrs (a_inode *aino)
+{
+#ifdef TARGET_AMIGAOS
+    if (aino->parent)
+	return fsdb_fill_file_attrs (aino->parent, aino);
+#else
+    (void)aino;
+#endif
+    return 1;
+}
+
 static a_inode *new_child_aino (Unit *unit, a_inode *base, char *rel)
 {
     char *modified_rel;
@@ -1228,8 +1239,13 @@ static a_inode *lookup_child_aino (Unit *unit, a_inode *base, char *rel, uae_u32
 	    break;
 	c = c->sibling;
     }
-    if (c != 0)
+    if (c != 0) {
+	if (!refresh_aino_file_attrs (c)) {
+	    *err = ERROR_OBJECT_NOT_AROUND;
+	    return 0;
+	}
 	return c;
+    }
     c = new_child_aino (unit, base, rel);
     if (c == 0)
 	*err = ERROR_OBJECT_NOT_AROUND;
@@ -1262,8 +1278,11 @@ static a_inode *lookup_child_aino_for_exnext (Unit *unit, a_inode *base, char *r
 	}
 	c = c->sibling;
     }
-    if (c != 0)
+    if (c != 0) {
+	if (!refresh_aino_file_attrs (c))
+	    return 0;
 	return c;
+    }
     c = fsdb_lookup_aino_nname (base, rel);
     if (c == 0) {
 	c = xcalloc (sizeof (a_inode), 1);
@@ -2135,11 +2154,17 @@ static void move_exkeys (Unit *unit, a_inode *from, a_inode *to)
     from->locked_children = 0;
 }
 
-static void
-get_fileinfo (Unit *unit, dpacket packet, uaecptr info, a_inode *aino)
+static int
+get_fileinfo (Unit *unit, uaecptr info, a_inode *aino)
 {
     int i, n, entrytype;
     const char *x;
+    struct stat statbuf;
+
+    memset (&statbuf, 0, sizeof statbuf);
+    if (!refresh_aino_file_attrs (aino)
+	|| (aino->parent != 0 && stat (aino->nname, &statbuf) == -1))
+	return 0;
 
     if (aino->parent == 0) {
 	/* Guru book says ST_ROOT = 1 (root directory, not currently used)
@@ -2170,25 +2195,46 @@ get_fileinfo (Unit *unit, dpacket packet, uaecptr info, a_inode *aino)
 #if defined TARGET_AMIGAOS && defined WORDS_BIGENDIAN && defined UAE_NATIVE_FS
      {
 	 BPTR lock;
-	struct FileInfoBlock fib __attribute__((aligned(4)));
+	 if (!(lock = Lock (aino->nname, SHARED_LOCK)))
+	     return 0;
+#ifdef __amigaos4__
+	 {
+	     struct ExamineData *exd;
 
-	 if ((lock = Lock (aino->nname, SHARED_LOCK))) {
-	     Examine (lock, &fib);
+	     exd = ExamineObjectTags (EX_LockInput, lock, TAG_END);
 	     UnLock (lock);
+	     if (!exd)
+		return 0;
+	     put_long (info + 124, exd->FileSize >= 0
+		      ? (uae_u32)exd->FileSize : 0);
+	     put_long (info + 128, exd->FileSize > 0
+		      ? (uae_u32)(exd->FileSize / 512
+				  + (exd->FileSize % 512 != 0)) : 0);
+	     put_long (info + 132, exd->Date.ds_Days);
+	     put_long (info + 136, exd->Date.ds_Minute);
+	     put_long (info + 140, exd->Date.ds_Tick);
+	     FreeDosObject (DOS_EXAMINEDATA, exd);
 	 }
-	 put_long (info + 124, fib.fib_Size);
-	 put_long (info + 128, fib.fib_NumBlocks);
-	 put_long (info + 132, fib.fib_Date.ds_Days);
-	 put_long (info + 136, fib.fib_Date.ds_Minute);
-	 put_long (info + 140, fib.fib_Date.ds_Tick);
+#else
+	 {
+	     struct FileInfoBlock fib __attribute__((aligned(4)));
+
+	     if (!Examine (lock, &fib)) {
+		UnLock (lock);
+		return 0;
+	     }
+	     UnLock (lock);
+	     put_long (info + 124, fib.fib_Size);
+	     put_long (info + 128, fib.fib_NumBlocks);
+	     put_long (info + 132, fib.fib_Date.ds_Days);
+	     put_long (info + 136, fib.fib_Date.ds_Minute);
+	     put_long (info + 140, fib.fib_Date.ds_Tick);
+	 }
+#endif
     }
 #else
     {
-	struct stat statbuf;
 	long days, mins, ticks;
-
-	/* No error checks - this had better work. */
-	stat (aino->nname, &statbuf);
 
 	put_long (info + 124, statbuf.st_size);
 # ifdef HAVE_ST_BLOCKS
@@ -2219,7 +2265,7 @@ get_fileinfo (Unit *unit, dpacket packet, uaecptr info, a_inode *aino)
 	while (i < 224)
 	    put_byte (info + i, 0), i++;
     }
-    PUT_PCK_RES1 (packet, DOS_TRUE);
+    return 1;
 }
 
 static void action_examine_object (Unit *unit, dpacket packet)
@@ -2236,7 +2282,12 @@ static void action_examine_object (Unit *unit, dpacket packet)
     if (aino == 0)
 	aino = &unit->rootnode;
 
-    get_fileinfo (unit, packet, info, aino);
+    if (!get_fileinfo (unit, info, aino)) {
+	PUT_PCK_RES1 (packet, DOS_FALSE);
+	PUT_PCK_RES2 (packet, ERROR_OBJECT_NOT_AROUND);
+	return;
+    }
+    PUT_PCK_RES1 (packet, DOS_TRUE);
     if (aino->dir) {
 	put_long (info, 0xFFFFFFFF);
     } else
@@ -2283,16 +2334,17 @@ static void populate_directory (Unit *unit, a_inode *base)
 
 static void do_examine (Unit *unit, dpacket packet, ExamineKey *ek, uaecptr info)
 {
-    if (ek->curr_file == 0)
-	goto no_more_entries;
+    while (ek->curr_file != 0) {
+	a_inode *entry = ek->curr_file;
+	ek->curr_file = entry->sibling;
+	if (get_fileinfo (unit, info, entry)) {
+	    PUT_PCK_RES1 (packet, DOS_TRUE);
+	    TRACE (("curr_file set to %p %s\n", ek->curr_file,
+		    ek->curr_file ? ek->curr_file->aname : "NULL"));
+	    return;
+	}
+    }
 
-    get_fileinfo (unit, packet, info, ek->curr_file);
-    ek->curr_file = ek->curr_file->sibling;
-    TRACE (("curr_file set to %p %s\n", ek->curr_file,
-	    ek->curr_file ? ek->curr_file->aname : "NULL"));
-    return;
-
-  no_more_entries:
     TRACE(("no more entries\n"));
     free_exkey (unit, ek);
     PUT_PCK_RES1 (packet, DOS_FALSE);
@@ -2428,6 +2480,11 @@ action_examine_all (Unit *unit, dpacket packet)
 	uaecptr address;
 	long days = 0, mins = 0, ticks = 0;
 
+	if (!refresh_aino_file_attrs (entry)) {
+	    ek->curr_file = entry->sibling;
+	    continue;
+	}
+
 	if (type >= EXALL_ED_SIZE)
 	    fixed_size += 4;
 	if (type >= EXALL_ED_PROTECTION)
@@ -2446,8 +2503,10 @@ action_examine_all (Unit *unit, dpacket packet)
 
 	address = buffer + used;
 	memset (&statbuf, 0, sizeof statbuf);
-	if (type >= EXALL_ED_SIZE)
-	    stat (entry->nname, &statbuf);
+	if (type >= EXALL_ED_SIZE && stat (entry->nname, &statbuf) == -1) {
+	    ek->curr_file = entry->sibling;
+	    continue;
+	}
 	put_long (address + 4, address + fixed_size);
 	put_long (address + 8, entry->dir ? 2 : -3);
 	{
@@ -3547,7 +3606,12 @@ action_examine_fh (Unit *unit, dpacket packet)
     if (aino == 0)
 	aino = &unit->rootnode;
 
-    get_fileinfo (unit, packet, info, aino);
+    if (!get_fileinfo (unit, info, aino)) {
+	PUT_PCK_RES1 (packet, DOS_FALSE);
+	PUT_PCK_RES2 (packet, ERROR_OBJECT_NOT_AROUND);
+	return;
+    }
+    PUT_PCK_RES1 (packet, DOS_TRUE);
     if (aino->dir)
 	put_long (info, 0xFFFFFFFF);
     else

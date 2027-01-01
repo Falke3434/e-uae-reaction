@@ -151,12 +151,27 @@ static a_inode *aino_from_buf (a_inode *base, char *buf, long off)
     buf += 257;
     aino->nname = build_nname (base->nname, buf);
     buf += 257;
-    aino->comment = *buf != '\0' ? my_strdup (buf) : 0;
     fsdb_fill_file_attrs (base, aino);
+#ifdef TARGET_AMIGAOS
+    /* Native protection bits/comments are authoritative, but import legacy
+     * FSDB-only attributes once so existing directories migrate in place. */
+    aino->amigaos_mode |= mode & (A_FIBF_HIDDEN | A_FIBF_SCRIPT | A_FIBF_PURE
+				  | A_FIBF_ARCHIVE | A_FIBF_DELETE);
+    if (*buf != '\0') {
+	xfree (aino->comment);
+	aino->comment = my_strdup (buf);
+    }
+#else
+    aino->comment = *buf != '\0' ? my_strdup (buf) : 0;
     aino->amigaos_mode = mode;
+#endif
     aino->has_dbentry = 1;
     aino->dirty = 0;
     aino->db_offset = off;
+#ifdef TARGET_AMIGAOS
+    if (fsdb_set_file_attrs (aino) == 0)
+	aino->dirty = 1;
+#endif
     return aino;
 }
 
@@ -230,7 +245,8 @@ static int needs_dbentry (a_inode *aino)
     if (aino->deleted)
 	return 0;
 
-    if (! fsdb_mode_representable_p (aino) || aino->comment != 0)
+    if (! fsdb_mode_representable_p (aino)
+	|| (aino->comment != 0 && !fsdb_comment_representable_p (aino)))
 	return 1;
 
     nn_begin = nname_begin (aino->nname);

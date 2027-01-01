@@ -150,6 +150,12 @@ int fsdb_mode_representable_p (const a_inode *aino)
     return 0;
 }
 
+int fsdb_comment_representable_p (const a_inode *aino)
+{
+    (void)aino;
+    return 0;
+}
+
 char *fsdb_create_unique_nname (a_inode *base, const char *suggestion)
 {
     char *c;
