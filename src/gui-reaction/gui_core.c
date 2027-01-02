@@ -639,7 +639,7 @@ static void quick_insert (int drive)
     /* v17: snprintf - a long translation overflowed title[48] */
     snprintf (title, sizeof title, ra_tr ("Select image for DF%d"), drive);
 
-    if (ra_request_file_in (RA_DIR_FLOPPY, title, "#?.(adf|adz|dms|fdi|zip|gz|lha|lzh|lzx|dsk)", FALSE, FALSE, path, sizeof path)) {
+    if (ra_request_file_in (RA_DIR_FLOPPY, title, "#?.(adf|adz|dms|ipf|fdi|zip|gz|lha|lzh|lzx|dsk)", FALSE, FALSE, path, sizeof path)) {
 	strncpy (last_floppy, path, sizeof last_floppy - 1);
 	strncpy (changed_prefs.df[drive], path, sizeof changed_prefs.df[drive] - 1);
 	changed_prefs.df[drive][sizeof changed_prefs.df[drive] - 1] = '\0';

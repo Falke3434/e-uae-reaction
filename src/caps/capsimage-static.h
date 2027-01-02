@@ -17,6 +17,9 @@ typedef UBYTE CapsUByte;
 #define DF_5  (1UL << 5)
 #define DF_8  (1UL << 8)
 #define DF_9  (1UL << 9)
+#define DF_11 (1UL << 11)
+#define DF_12 (1UL << 12)
+#define DF_14 (1UL << 14)
 #define DF_31 (1UL << 31)
 
 #include <caps/CapsAPI.h>
