@@ -160,7 +160,7 @@ static void addcmd (char *cmd, int len, ULONG lock, char *name)
 
 /***************************************************************************/
 
-char *image_files_array[] = {".adf",".dms",NULL};
+char *image_files_array[] = {".adf",".dms",".ipf",NULL};
 
 bool is_in_array(char *name, char **array)
 {

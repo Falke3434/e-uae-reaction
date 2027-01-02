@@ -14,6 +14,8 @@
 #           --disable-xarcade --disable-ui --disable-audio --disable-fdi
 #           --disable-cycle-exact-cpu --disable-compatible-cpu
 #           --disable-cdimage   (CD-ROM-Images / uaescsi.device)
+#           --enable-caps --disable-caps
+#           --with-caps-prefix=DIR  (optional CAPS SDK prefix)
 #           --prefix=DIR  --with-version-tag=TAG
 #           CC=... CFLAGS=... CPPFLAGS=... LDFLAGS=... LIBS=... AR=... RANLIB=...
 #           UAE_GUI_DEP=gui-muirexx   (statt ReAction die MUIRexx-GUI)
@@ -33,6 +35,8 @@ export LC_ALL
 prefix=/usr/local
 exec_prefix=
 host_alias=
+CAPS_PREFIX=
+CAPS_MODE=auto
 user_cflags=no
 user_cxxflags=no
 var_args=
@@ -53,6 +57,8 @@ do
     --prefix=*) prefix=`echo "$arg" | sed 's/^[^=]*=//'` ;;
     --exec-prefix=*) exec_prefix=`echo "$arg" | sed 's/^[^=]*=//'` ;;
     --with-version-tag=*) UAE_VERSION_TAG=`echo "$arg" | sed 's/^[^=]*=//'` ;;
+    --with-caps) CAPS_MODE=yes ;;
+    --with-caps-prefix=*) CAPS_PREFIX=`echo "$arg" | sed 's/^[^=]*=//'` ;;
     --cache-file=*|--srcdir=*|--bindir=*|--libdir=*|--datadir=*|--mandir=*) ;;
     --enable-*|--disable-*)
       opt=`echo "$arg" | sed -e 's/^--[a-z]*-//' -e 's/=.*$//' -e 's/-/_/g'`
@@ -61,6 +67,9 @@ do
         *) val=yes ;;
       esac
       eval "enable_$opt=$val"
+      if test "$opt" = caps; then
+        CAPS_MODE=$val
+      fi
       ;;
     --help|-h)
       sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
@@ -575,6 +584,53 @@ else
 fi
 cleanup_conftest
 
+CAPS_STATIC=no
+CAPS_CPPFLAGS=
+CAPS_ARCHIVE=
+if test "$CAPS_MODE" != no; then
+  case $CAPS_PREFIX in
+    "") ;;
+    /*) ;;
+    *) CAPS_PREFIX=`pwd`/$CAPS_PREFIX ;;
+  esac
+  if test -f "$CAPS_PREFIX/include/caps/CapsAPI.h" &&
+     test -f "$CAPS_PREFIX/lib/libcapsimage.a"; then
+    echo "checking for statically linkable CAPSImage library..."
+    cat > conftest.c <<'EOF'
+#ifndef __amigaos4__
+#error CAPSImage static library requires the AmigaOS 4 target.
+#endif
+typedef unsigned char UBYTE;
+typedef UBYTE *PUBYTE;
+typedef unsigned int UDWORD;
+typedef int SDWORD;
+typedef UDWORD *PUDWORD;
+typedef void *PVOID;
+#include <caps/CapsAPI.h>
+extern int CAPSInit (void);
+int main (void) { return CAPSInit (); }
+EOF
+    CAPS_ARCHIVE="$CAPS_PREFIX/lib/libcapsimage.a"
+    if try_link "-athread=native -I$CAPS_PREFIX/include $CAPS_ARCHIVE -lstdc++"; then
+      echo "  yes"
+      CAPS_STATIC=yes
+      CAPS_CPPFLAGS="-I$CAPS_PREFIX/include"
+    else
+      echo "  no"
+      if test "$CAPS_MODE" = yes; then
+        echo "configure: error: requested CAPSImage static library cannot be linked"
+        tail -n 15 config.log 2>/dev/null
+        cleanup_conftest
+        exit 1
+      fi
+    fi
+    cleanup_conftest
+  elif test "$CAPS_MODE" = yes; then
+    echo "configure: error: CAPS API headers or libcapsimage.a not found in $CAPS_PREFIX"
+    exit 1
+  fi
+fi
+
 # --------------------------------------------------------------- Optionen
 # Standardwerte wie im Original-configure.in fuer AmigaOS/PPC
 want () {
@@ -633,6 +689,16 @@ UAE_RSRCFILE=
 NO_SCHED_CFLAGS=
 GENCPUOPTS=
 MATHLIB=-lm
+
+if test "$CAPS_STATIC" = yes; then
+  define HAVE_CAPSIMAGE_STATIC 1
+  UAE_DEFINES="$UAE_DEFINES -DCAPS -DHAVE_CAPSIMAGE_STATIC"
+  UAE_CPPFLAGS="$UAE_CPPFLAGS $CAPS_CPPFLAGS"
+  UAE_LIBS="-lstdc++ -athread=native $UAE_LIBS"
+  echo "CAPS/IPF support: statically linked from $CAPS_ARCHIVE"
+else
+  echo "CAPS/IPF support: disabled"
+fi
 
 # CPU-Emulation
 UAE_DEFINES="$UAE_DEFINES -DCPUEMU_0"
@@ -997,6 +1063,7 @@ BUILD_MACOSX_BUNDLE_FALSE=
 # ------------------------------------------------------------ Ausgabedateien
 SUBST_VARS="CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS LIBS DEFS AR RANLIB STRIP \
  OBJEXT EXEEXT SHELL SET_MAKE MATHLIB UAE_CFLAGS UAE_CPPFLAGS UAE_CXXFLAGS UAE_LIBS \
+ CAPS_ARCHIVE \
  ac_cv_c_inline NO_SCHED_CFLAGS GENCPUOPTS TARGET MACHDEP OSDEP THREADDEP GFX_DEP \
  SND_DEP JOY_DEP GUI_DEP EXTRAOBJS CPUOBJS JITOBJS RESOBJS ASMOBJS SCSIOBJS CDOBJS \
  DEBUGOBJS FILESYSOBJS BSDSOCKOBJS UAE_RSRCFILE WRCPRG RCLPRG FILEPRG MAKEDEPPRG \

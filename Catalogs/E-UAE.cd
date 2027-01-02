@@ -543,7 +543,7 @@ MSG_HINT_MEDIA_DFTYPE (178//)
 Type of this floppy drive. Off disables the drive.
 ;
 MSG_HINT_MEDIA_DFFILE (179//)
-Disk image inserted in this drive: ADF, ADZ, DMS or FDI, also packed in a ZIP, GZ, LHA or LZX archive (the first disk image in it; another one with archive.lha/name.adf).
+Disk image inserted in this drive: ADF, ADZ, DMS, IPF or FDI, also packed in a ZIP, GZ, LHA or LZX archive (the first disk image in it; another one with archive.lha/name.adf).
 ;
 MSG_HINT_MEDIA_DFSEL (180//)
 Choose a disk image for this drive.

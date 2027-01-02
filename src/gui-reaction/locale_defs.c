@@ -181,7 +181,7 @@ const char * const g_MsgDefault[MSG_MAX_ID + 1] = {
     /* MSG_HINT_MEDIA_KEY       */ "Keyfile for encrypted ROM images (Cloanto Amiga Forever).",
     /* MSG_HINT_MEDIA_KEY_SEL   */ "Choose the keyfile.",
     /* MSG_HINT_MEDIA_DFTYPE    */ "Type of this floppy drive. Off disables the drive.",
-    /* MSG_HINT_MEDIA_DFFILE    */ "Disk image inserted in this drive: ADF, ADZ, DMS or FDI, also packed in a ZIP, GZ, LHA or LZX archive (the first disk image in it; another one with archive.lha/name.adf).",
+    /* MSG_HINT_MEDIA_DFFILE    */ "Disk image inserted in this drive: ADF, ADZ, DMS, IPF or FDI, also packed in a ZIP, GZ, LHA or LZX archive (the first disk image in it; another one with archive.lha/name.adf).",
     /* MSG_HINT_MEDIA_DFSEL     */ "Choose a disk image for this drive.",
     /* MSG_HINT_MEDIA_DFEJECT   */ "Eject the disk from this drive.",
     /* MSG_HINT_MEDIA_FLOPPYSPEED */ "Floppy drive speed. Turbo loads as fast as possible, but some software needs the original speed.",

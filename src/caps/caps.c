@@ -13,17 +13,30 @@
 
 #ifdef CAPS
 
+#ifdef HAVE_CAPSIMAGE_STATIC
+#include "capsimage-static.h"
+#else
 #include <caps/capsimage.h>
+#endif
 #include "zfile.h"
 #include "caps.h"
 
 static CapsLong caps_cont[4]= {-1, -1, -1, -1};
 static int caps_locked[4];
 static int caps_flags = DI_LOCK_DENVAR|DI_LOCK_DENNOISE|DI_LOCK_NOISE|DI_LOCK_UPDATEFD|DI_LOCK_TYPE;
+static int caps_extended_tracks;
+static int caps_trackinfo_t2;
 #define LIB_TYPE 1
 
 
-#if defined HAVE_DLOPEN && !defined HAVE_FRAMEWORK_CAPSIMAGE
+#if defined HAVE_CAPSIMAGE_STATIC
+
+static int load_capslib (void)
+{
+    return CAPSInit () == imgeOk;
+}
+
+#elif defined HAVE_DLOPEN && !defined HAVE_FRAMEWORK_CAPSIMAGE
 
 #include <dlfcn.h>
 
@@ -132,9 +145,7 @@ static int load_capslib (void)
 
 static struct Device *CapsImageBase;
 
-/* Emulation stubs for AmigaOS4. Ideally this should be in a separate
- * link library (until a native CAPS plug-in becomes available), but I
- * haven't been able to get that to work.
+/* Legacy fallback for AmigaOS4 builds without the native static library.
  *
  * This stuff is adapated from the machine-generated output from fdtrans.
  */
@@ -433,7 +444,7 @@ int caps_init (void)
 {
     static int init, noticed;
     unsigned int i;
-    struct CapsVersionInfo cvi;
+    struct CapsVersionInfo cvi = { 0 };
 
     if (init)
 	return 1;
@@ -450,7 +461,14 @@ int caps_init (void)
     }
     init = 1;
     cvi.type = LIB_TYPE;
-    CAPSGetVersionInfo (&cvi, 0);
+    if (CAPSGetVersionInfo (&cvi, 0) == imgeOk) {
+	if ((cvi.flag & (DI_LOCK_TRKBIT | DI_LOCK_OVLBIT)) ==
+	    (DI_LOCK_TRKBIT | DI_LOCK_OVLBIT)) {
+	    caps_extended_tracks = 1;
+	    caps_flags |= DI_LOCK_TRKBIT | DI_LOCK_OVLBIT;
+	}
+	caps_trackinfo_t2 = (cvi.flag & DI_LOCK_SETWSEED) != 0;
+    }
     write_log ("CAPS: library version %d.%d\n", cvi.release, cvi.revision);
     for (i = 0; i < 4; i++)
 	caps_cont[i] = CAPSAddImage ();
@@ -481,19 +499,40 @@ int caps_loadimage (struct zfile *zf, unsigned int drv, unsigned int *num_tracks
     zfile_fseek (zf, 0, SEEK_END);
     len = zfile_ftell (zf);
     zfile_fseek (zf, 0, SEEK_SET);
+    if (len <= 0) {
+	write_log ("CAPS: invalid image size for drive %u\n", drv);
+	return 0;
+    }
     buf = xmalloc (len);
-    if (!buf)
+    if (!buf) {
+	write_log ("CAPS: cannot allocate %d bytes for drive %u\n", len, drv);
 	return 0;
-    if (zfile_fread (buf, len, 1, zf) == 0)
+    }
+    if (zfile_fread (buf, len, 1, zf) == 0) {
+	write_log ("CAPS: failed to read image data for drive %u\n", drv);
+	free (buf);
 	return 0;
+    }
     ret = CAPSLockImageMemory (caps_cont[drv], buf, len, 0);
     free (buf);
-    if (ret != imgeOk)
+    if (ret != imgeOk) {
+	write_log ("CAPS: CAPSLockImageMemory drive %u failed with %d\n", drv, ret);
 	return 0;
+    }
     caps_locked[drv] = 1;
-    CAPSGetImageInfo (&ci, caps_cont[drv]);
+    ret = CAPSGetImageInfo (&ci, caps_cont[drv]);
+    if (ret != imgeOk) {
+	write_log ("CAPS: CAPSGetImageInfo failed with %d\n", ret);
+	caps_unloadimage (drv);
+	return 0;
+    }
     *num_tracks = (ci.maxcylinder - ci.mincylinder + 1) * (ci.maxhead - ci.minhead + 1);
-    CAPSLoadImage (caps_cont[drv], caps_flags);
+    ret = CAPSLoadImage (caps_cont[drv], caps_flags);
+    if (ret != imgeOk) {
+	write_log ("CAPS: CAPSLoadImage failed with %d\n", ret);
+	caps_unloadimage (drv);
+	return 0;
+    }
     cdt = &ci.crdt;
     sprintf (s1, "%d.%d.%d %d:%d:%d", cdt->day, cdt->month, cdt->year, cdt->hour, cdt->min, cdt->sec);
     write_log ("CAPS: type:%d date:%s rel:%d rev:%d\n",
@@ -501,45 +540,77 @@ int caps_loadimage (struct zfile *zf, unsigned int drv, unsigned int *num_tracks
     return 1;
 }
 
-int caps_loadrevolution (uae_u16 *mfmbuf, unsigned int drv, unsigned int track, unsigned int *tracklength)
+static int caps_locktrack (struct CapsTrackInfoT2 *ci, unsigned int drv,
+			   unsigned int track, int seed)
 {
-    unsigned int len, i;
-    uae_u16 *mfm;
-    struct CapsTrackInfoT1 ci;
+    CapsLong ret;
+    int flags = caps_flags;
 
-    ci.type = LIB_TYPE;
-    CAPSLockTrack ((struct CapsTrackInfo *)&ci, caps_cont[drv], track / 2, track & 1, caps_flags);
-    len = ci.tracklen;
-
-    *tracklength = len * 8;
-    mfm = mfmbuf;
-    for (i = 0; i < (len + 1) / 2; i++) {
-	uae_u8 *data = ci.trackbuf + i * 2;
-	*mfm++ = 256 * *data + *(data + 1);
+    memset (ci, 0, sizeof *ci);
+    ci->type = caps_trackinfo_t2 ? 2 : LIB_TYPE;
+    if (seed && caps_trackinfo_t2) {
+	flags |= DI_LOCK_SETWSEED;
+	ci->wseed = rand ();
+    }
+    ret = CAPSLockTrack ((struct CapsTrackInfo *)ci, caps_cont[drv],
+			 track / 2, track & 1, flags);
+    if (ret != imgeOk) {
+	write_log ("CAPS: CAPSLockTrack drive %u track %u failed with %d\n",
+		   drv, track, ret);
+	return 0;
+    }
+    if (ci->tracklen > 0 && ci->trackbuf == NULL) {
+	write_log ("CAPS: drive %u track %u has no track data\n", drv, track);
+	CAPSUnlockTrack (caps_cont[drv], track / 2, track & 1);
+	return 0;
     }
     return 1;
 }
 
-int caps_loadtrack (uae_u16 *mfmbuf, uae_u16 *tracktiming, unsigned int drv, unsigned int track, unsigned int *tracklength, int *multirev, unsigned int *gapoffset)
+static unsigned int caps_copytrack (uae_u16 *mfmbuf, struct CapsTrackInfoT2 *ci,
+				    unsigned int *tracklength)
 {
-    unsigned int i, len, type;
+    unsigned int bits, bytes, i;
     uae_u16 *mfm;
-    struct CapsTrackInfoT1 ci;
 
-    ci.type = LIB_TYPE;
-    *tracktiming = 0;
-    CAPSLockTrack ((struct CapsTrackInfo *)&ci, caps_cont[drv], track / 2, track & 1, caps_flags);
+    bits = caps_extended_tracks ? ci->tracklen : ci->tracklen * 8;
+    bytes = caps_extended_tracks ? (ci->tracklen + 7) / 8 : ci->tracklen;
+    *tracklength = bits;
     mfm = mfmbuf;
-    *multirev = (ci.type & CTIT_FLAG_FLAKEY) ? 1 : 0;
-    type = ci.type & CTIT_MASK_TYPE;
-    len = ci.tracklen;
-    *tracklength = len * 8;
-    *gapoffset = ci.overlap * 8;
-    for (i = 0; i < (len + 1) / 2; i++) {
-	uae_u8 *data = ci.trackbuf + i * 2;
-	*mfm++ = 256 * *data + *(data + 1);
+    for (i = 0; i < bytes; i += 2) {
+	*mfm++ = (ci->trackbuf[i] << 8) |
+		 (i + 1 < bytes ? ci->trackbuf[i + 1] : 0);
     }
-    if (ci.timelen > 0) {
+    return bytes;
+}
+
+int caps_loadrevolution (uae_u16 *mfmbuf, unsigned int drv, unsigned int track, unsigned int *tracklength)
+{
+    struct CapsTrackInfoT2 ci;
+
+    if (!caps_locktrack (&ci, drv, track, 0))
+	return 0;
+    caps_copytrack (mfmbuf, &ci, tracklength);
+    return 1;
+}
+
+int caps_loadtrack (uae_u16 *mfmbuf, uae_u16 *tracktiming, unsigned int drv, unsigned int track, unsigned int *tracklength, int *multirev, int *gapoffset)
+{
+    unsigned int i;
+    struct CapsTrackInfoT2 ci;
+
+    *tracktiming = 0;
+    if (!caps_locktrack (&ci, drv, track, 1)) {
+	*tracklength = 0;
+	*multirev = 0;
+	*gapoffset = -1;
+	return 0;
+    }
+    *multirev = (ci.type & CTIT_FLAG_FLAKEY) ? 1 : 0;
+    caps_copytrack (mfmbuf, &ci, tracklength);
+    *gapoffset = ci.overlap < 0 ? -1 :
+	(caps_extended_tracks ? ci.overlap : ci.overlap * 8);
+    if (ci.timelen > 0 && ci.timebuf) {
 	for (i = 0; i < ci.timelen; i++)
 	    tracktiming[i] = (uae_u16)ci.timebuf[i];
     }

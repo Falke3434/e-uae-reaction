@@ -161,6 +161,7 @@ uae_DEPENDENCIES = \
 	keymap/libkeymap.a		\
 	dms/libdms.a			\
 	caps/libcaps.a			\
+	@CAPS_ARCHIVE@			\
 	blitfunc.o blittable.o		\
 	cpustbl.o cpudefs.o		\
 	libcpuemu.a			\
@@ -184,6 +185,7 @@ uae_LDADD = \
 	keymap/libkeymap.a		\
 	dms/libdms.a			\
 	caps/libcaps.a			\
+	@CAPS_ARCHIVE@			\
 	blitfunc.o blittable.o		\
 	cpustbl.o cpudefs.o		\
 	libcpuemu.a			\
