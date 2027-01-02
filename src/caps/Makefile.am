@@ -5,3 +5,5 @@ AM_CFLAGS    = @UAE_CFLAGS@
 noinst_LIBRARIES = libcaps.a
 
 libcaps_a_SOURCES = caps.c
+
+EXTRA_DIST = capsimage-static.h

@@ -27,6 +27,9 @@
 /* Define to 1 if you have the <caps/capsimage.h> header file. */
 #undef HAVE_CAPS_CAPSIMAGE_H
 
+/* Define to 1 when CAPSImage is statically linked. */
+#undef HAVE_CAPSIMAGE_STATIC
+
 /* Define to 1 if you have the <curses.h> header file. */
 #undef HAVE_CURSES_H
 

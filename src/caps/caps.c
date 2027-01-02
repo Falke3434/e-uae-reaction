@@ -13,7 +13,11 @@
 
 #ifdef CAPS
 
+#ifdef HAVE_CAPSIMAGE_STATIC
+#include "capsimage-static.h"
+#else
 #include <caps/capsimage.h>
+#endif
 #include "zfile.h"
 #include "caps.h"
 
@@ -23,7 +27,14 @@ static int caps_flags = DI_LOCK_DENVAR|DI_LOCK_DENNOISE|DI_LOCK_NOISE|DI_LOCK_UP
 #define LIB_TYPE 1
 
 
-#if defined HAVE_DLOPEN && !defined HAVE_FRAMEWORK_CAPSIMAGE
+#if defined HAVE_CAPSIMAGE_STATIC
+
+static int load_capslib (void)
+{
+    return CAPSInit () == imgeOk;
+}
+
+#elif defined HAVE_DLOPEN && !defined HAVE_FRAMEWORK_CAPSIMAGE
 
 #include <dlfcn.h>
 
@@ -132,9 +143,7 @@ static int load_capslib (void)
 
 static struct Device *CapsImageBase;
 
-/* Emulation stubs for AmigaOS4. Ideally this should be in a separate
- * link library (until a native CAPS plug-in becomes available), but I
- * haven't been able to get that to work.
+/* Legacy fallback for AmigaOS4 builds without the native static library.
  *
  * This stuff is adapated from the machine-generated output from fdtrans.
  */
@@ -520,7 +529,7 @@ int caps_loadrevolution (uae_u16 *mfmbuf, unsigned int drv, unsigned int track, 
     return 1;
 }
 
-int caps_loadtrack (uae_u16 *mfmbuf, uae_u16 *tracktiming, unsigned int drv, unsigned int track, unsigned int *tracklength, int *multirev, unsigned int *gapoffset)
+int caps_loadtrack (uae_u16 *mfmbuf, uae_u16 *tracktiming, unsigned int drv, unsigned int track, unsigned int *tracklength, int *multirev, int *gapoffset)
 {
     unsigned int i, len, type;
     uae_u16 *mfm;

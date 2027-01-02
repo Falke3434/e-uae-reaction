@@ -588,6 +588,7 @@ uae_DEPENDENCIES = \
 	keymap/libkeymap.a		\
 	dms/libdms.a			\
 	caps/libcaps.a			\
+	@CAPS_ARCHIVE@ \
 	blitfunc.o blittable.o		\
 	cpustbl.o cpudefs.o		\
 	libcpuemu.a			\
@@ -605,7 +606,7 @@ uae_DEPENDENCIES = \
 uae_LDADD = @MACHDEP@/libmachdep.a @JOY_DEP@/libjoydep.a \
 	@SND_DEP@/libsnddep.a @GFX_DEP@/libgfxdep.a \
 	@GUI_DEP@/libguidep.a keymap/libkeymap.a dms/libdms.a \
-	caps/libcaps.a blitfunc.o blittable.o cpustbl.o cpudefs.o \
+	caps/libcaps.a @CAPS_ARCHIVE@ blitfunc.o blittable.o cpustbl.o cpudefs.o \
 	libcpuemu.a @EXTRAOBJS@ @FILESYSOBJS@ uaeaccelerator.o \
 	@BSDSOCKOBJS@ @SCSIOBJS@ @CDOBJS@ @DEBUGOBJS@ @ASMOBJS@ \
 	@THREADDEP@/libthreaddep.a @OSDEP@/libosdep.a @UAE_LIBS@ \
